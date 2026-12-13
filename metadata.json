@@ -1,0 +1,6 @@
+{
+  "name": "Special English Coaching Centre",
+  "description": "শিক্ষা, প্রগতি ও সাফল্য — HSC 1st & 2nd Year ICT & English এবং ৬ষ্ঠ থেকে ১০ম শ্রেণির সকল বিষয়ে সেরা একাডেমিক প্রস্তুতি।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
