@@ -1,3 +1,5 @@
+import { Lock } from 'lucide-react';
+
 const QUICK_LINKS = [
   { label: 'Home', href: '#home' },
   { label: 'Courses', href: '#courses' },
@@ -5,7 +7,11 @@ const QUICK_LINKS = [
   { label: 'Admission', href: '#admission' },
 ];
 
-export default function Footer() {
+interface FooterProps {
+  onAdminClick?: () => void;
+}
+
+export default function Footer({ onAdminClick }: FooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -83,7 +89,24 @@ export default function Footer() {
         <p className="tabular-nums">
           &copy; {currentYear} Special English Coaching Centre. সর্বস্বত্ব সংরক্ষিত।
         </p>
-        <p>চতুর বাড়িয়া বাজার · শিক্ষা, প্রগতি ও সাফল্য</p>
+        <div className="flex items-center gap-4">
+          <p>চতুর বাড়িয়া বাজার · শিক্ষা, প্রগতি ও সাফল্য</p>
+          {onAdminClick && (
+            <>
+              <span aria-hidden="true" className="text-[#F4F4F5]/20">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={onAdminClick}
+                className="inline-flex items-center gap-1 text-[#F4F4F5]/45 transition-colors hover:text-[#F59E0B] cursor-pointer"
+              >
+                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Admin</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </footer>
   );

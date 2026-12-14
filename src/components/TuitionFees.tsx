@@ -1,91 +1,15 @@
 import { useState } from 'react';
 import { Check, ArrowRight, Phone, Info } from 'lucide-react';
+import { DEFAULT_TUITION_FEES } from '../data/feesData';
 import type { BatchOption } from '../types/admission';
+import type { FeeTier } from '../types/coaching';
 
 type FeeCategory = 'all' | 'school' | 'hsc';
 
-interface FeeTier {
-  id: string;
-  category: Exclude<FeeCategory, 'all'>;
-  categoryLabel: string;
-  title: string;
-  batchType: string;
-  monthlyFee: string;
-  subjects: string;
-  targetBatch: BatchOption;
-  includes: string[];
-  highlighted?: boolean;
-  note?: string;
-}
-
 interface TuitionFeesProps {
   onInquiryClick: (batch: BatchOption) => void;
+  feeTiers?: FeeTier[];
 }
-
-const FEE_TIERS: FeeTier[] = [
-  {
-    id: 'school-6-8',
-    category: 'school',
-    categoryLabel: 'স্কুল ব্যাচ',
-    title: 'Class 6 – Class 8',
-    batchType: 'সকল বিষয় · সাধারণ ও বোর্ড ভিত্তিক ব্যাচ (সর্বোচ্চ ২০ জন)',
-    monthlyFee: '৳ ১,০০০',
-    subjects: 'সকল বিষয় (ইংরেজি ও গণিতে বিশেষ গুরুত্ব)',
-    targetBatch: 'Class 8',
-    includes: [
-      'সপ্তাহে ৫ দিন নিয়মিত ও নিবিড় পাঠদান',
-      'ইংরেজি ও গণিতের বেসিক ফাউন্ডেশন ও আলাদা কেয়ার',
-      'সাপ্তাহিক পরীক্ষা, স্পেশাল শিট ও অভিভাবক আপডেট',
-    ],
-  },
-  {
-    id: 'school-9-10',
-    category: 'school',
-    categoryLabel: 'স্কুল ব্যাচ',
-    title: 'Class 9 – Class 10',
-    batchType: 'সকল বিষয় · SSC প্রস্তুতি ব্যাচ (সর্বোচ্চ ২০ জন)',
-    monthlyFee: '৳ ১,২০০',
-    subjects: 'সকল বিষয় (ইংরেজি ও গণিতে বিশেষ গুরুত্ব)',
-    targetBatch: 'Class 9',
-    note: 'বিঃদ্রঃ Science & Commerce গ্রুপের বিষয়সমূহ পড়ানো হয় না।',
-    includes: [
-      'বোর্ড সিলেবাস অনুযায়ী পূর্ণাঙ্গ প্রস্তুতি',
-      'নিয়মিত মডেল টেস্ট ও সমাধান ক্লাস',
-      'হ্যান্ডনোট ও অধ্যায়ভিত্তিক লেকচার শিট',
-    ],
-  },
-  {
-    id: 'hsc-single',
-    category: 'hsc',
-    categoryLabel: 'HSC ব্যাচ',
-    title: 'HSC 1st & 2nd Year (একক বিষয়)',
-    batchType: 'English অথবা ICT যেকোনো ১টি বিষয় (সর্বোচ্চ ২০ জন)',
-    monthlyFee: '৳ ৬০০',
-    subjects: 'English (1st & 2nd Paper) অথবা ICT',
-    targetBatch: 'HSC 1st Year',
-    includes: [
-      'সপ্তাহে ৩ দিন বিশেষায়িত ক্লাস',
-      'বোর্ড পরীক্ষা-ভিত্তিক স্পেশাল লেকচার শিট',
-      'নিয়মিত অধ্যায়ভিত্তিক মডেল টেস্ট',
-    ],
-  },
-  {
-    id: 'hsc-combo',
-    category: 'hsc',
-    categoryLabel: 'HSC কম্বো ব্যাচ',
-    title: 'HSC 1st & 2nd Year (English + ICT)',
-    batchType: 'দুইটি বিষয় একসাথে · সাশ্রয়ী কম্বো ব্যাচ (সর্বোচ্চ ২০ জন)',
-    monthlyFee: '৳ ১,০০০',
-    subjects: 'English এবং ICT সম্পূর্ণ সিলেবাস',
-    targetBatch: 'HSC 1st Year',
-    highlighted: true,
-    includes: [
-      'উভয় বিষয়ের সমন্বিত রুটিন ও প্রস্তুতি',
-      'মাসে ৳ ২০০ সাশ্রয়ী কম্বো টিউশন ফি',
-      'সমস্ত লেকচার শিট ও বোর্ড স্ট্যান্ডার্ড মডেল টেস্ট',
-    ],
-  },
-];
 
 const CATEGORY_TABS: { key: FeeCategory; label: string }[] = [
   { key: 'all', label: 'সকল ক্লাস ও ব্যাচ' },
@@ -93,13 +17,18 @@ const CATEGORY_TABS: { key: FeeCategory; label: string }[] = [
   { key: 'hsc', label: 'HSC ব্যাচ (ICT ও English)' },
 ];
 
-export default function TuitionFees({ onInquiryClick }: TuitionFeesProps) {
+export default function TuitionFees({
+  onInquiryClick,
+  feeTiers = DEFAULT_TUITION_FEES,
+}: TuitionFeesProps) {
   const [activeCategory, setActiveCategory] = useState<FeeCategory>('all');
+
+  const safeTiers = feeTiers.length > 0 ? feeTiers : DEFAULT_TUITION_FEES;
 
   const visibleTiers =
     activeCategory === 'all'
-      ? FEE_TIERS
-      : FEE_TIERS.filter((tier) => tier.category === activeCategory);
+      ? safeTiers
+      : safeTiers.filter((tier) => tier.category === activeCategory);
 
   return (
     <section id="fees" aria-labelledby="fees-heading">

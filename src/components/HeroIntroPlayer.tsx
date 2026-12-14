@@ -26,41 +26,35 @@ const INTRO_SCENES: IntroScene[] = [
   {
     headline: 'SPECIAL ENGLISH COACHING CENTRE',
     subline: 'শিক্ষা, প্রগতি ও সাফল্য',
-    caption: 'স্বাগতম স্পেশাল ইংলিশ কোচিং সেন্টারে — শিক্ষা, প্রগতি ও সাফল্যের বিশ্বস্ত ঠিকানা।',
+    caption:
+      'স্বাগতম স্পেশাল ইংলিশ কোচিং সেন্টারে — শিক্ষা, প্রগতি ও সাফল্যের বিশ্বস্ত ঠিকানা।',
   },
   {
     headline: '১০০% পাশের নিশ্চয়তা',
     subline: 'HSC (ICT ও English) · ৬ষ্ঠ–১০ম শ্রেণি',
-    caption: 'এখানে HSC ১ম ও ২য় বর্ষের ICT ও English এবং ৬ষ্ঠ–১০ম শ্রেণির সকল বিষয়ে পাঠদান করা হয়।',
+    caption:
+      'এইচএসসি ১ম ও ২য় বর্ষের ICT ও English এবং ৬ষ্ঠ–১০ম শ্রেণির সকল বিষয়ে শতভাগ পাশের নিশ্চয়তা।',
   },
   {
     headline: 'প্রতি ব্যাচে সর্বোচ্চ ২০ জন',
     subline: 'নতুন ব্যাচ শুরু: ১লা জানুয়ারী',
-    caption: 'প্রতি ব্যাচে মাত্র ২০ জন শিক্ষার্থী; নিয়মিত মডেল টেস্ট ও নিবিড় একাডেমিক কেয়ার।',
+    caption:
+      'প্রতি ব্যাচে মাত্র ২০ জন শিক্ষার্থী; নতুন ব্যাচ শুরু ১লা জানুয়ারী।',
   },
   {
     headline: 'চতুর বাড়িয়া বাজার, শালিখা - মাগুরা',
     subline: 'যোগাযোগ ও ভর্তি: 01571236697',
-    caption: 'নতুন ব্যাচে ভর্তি চলছে — যোগাযোগ করুন: 01571236697।',
+    caption: 'চতুর বাড়িয়া বাজার, শালিখা, মাগুরা। যোগাযোগ করুন: 01571236697।',
   },
 ];
 
-const DEFAULT_DURATION_SEC = 20;
+const DEFAULT_DURATION_SEC = 18;
 
 function formatTime(sec: number): string {
   const safe = Math.max(0, Math.floor(sec));
   const m = Math.floor(safe / 60);
   const s = safe % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function base64ToArrayBuffer(base64: string): ArrayBuffer {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes.buffer;
 }
 
 function wrapCanvasText(
@@ -95,8 +89,8 @@ function wrapCanvasText(
 
 function pickSupportedRecorderMime(): string {
   const candidates = [
-    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
     'video/webm',
     'video/mp4',
   ];
@@ -109,6 +103,42 @@ function pickSupportedRecorderMime(): string {
     }
   }
   return '';
+}
+
+function parseWavDurationSec(buffer: ArrayBuffer): number | null {
+  if (buffer.byteLength < 44) return null;
+  const view = new DataView(buffer);
+  const riff = String.fromCharCode(
+    view.getUint8(0),
+    view.getUint8(1),
+    view.getUint8(2),
+    view.getUint8(3)
+  );
+  if (riff !== 'RIFF') return null;
+
+  const byteRate = view.getUint32(28, true);
+  if (!byteRate || byteRate <= 0) return null;
+
+  // Walk chunks to find 'data' chunk size accurately
+  let offset = 12;
+  while (offset + 8 <= buffer.byteLength) {
+    const chunkId = String.fromCharCode(
+      view.getUint8(offset),
+      view.getUint8(offset + 1),
+      view.getUint8(offset + 2),
+      view.getUint8(offset + 3)
+    );
+    const chunkSize = view.getUint32(offset + 4, true);
+    if (chunkId === 'data') {
+      const effectiveSize = Math.min(
+        chunkSize,
+        buffer.byteLength - (offset + 8)
+      );
+      return Math.max(1, effectiveSize / byteRate);
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+  return null;
 }
 
 function drawIntroFrame(
@@ -173,9 +203,7 @@ function drawIntroFrame(
   for (let i = 0; i < 12; i += 1) {
     const px = ((i * 113 + clamped * 160) % (width - 80)) + 40;
     const py =
-      height -
-      ((i * 77 + clamped * 420) % (height - 100)) -
-      40;
+      height - ((i * 77 + clamped * 420) % (height - 100)) - 40;
     const radius = 1.8 + (i % 3) * 1.1;
     ctx.save();
     ctx.globalAlpha = 0.35 + 0.45 * Math.sin(clamped * Math.PI * 6 + i);
@@ -269,16 +297,25 @@ export default function HeroIntroPlayer({
   const [isSavingVideo, setIsSavingVideo] = useState(false);
   const [saveProgress, setSaveProgress] = useState(0);
   const [savedVideoUrl, setSavedVideoUrl] = useState<string | null>(null);
-  const [savedSuccess, setSavedSuccess] = useState(false);
+  const [savedVideoExt, setSavedVideoExt] = useState<'webm' | 'mp4'>('webm');
+  const [wavObjectUrl, setWavObjectUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC);
   const [elapsedSec, setElapsedSec] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   const photoImgRef = useRef<HTMLImageElement | null>(null);
   const logoImgRef = useRef<HTMLImageElement | null>(null);
 
-  const audioBase64Ref = useRef<string | null>(null);
+  const wavArrayBufferRef = useRef<ArrayBuffer | null>(null);
+  const wavObjectUrlRef = useRef<string | null>(null);
+  const inflightFetchRef = useRef<Promise<{
+    arrayBuffer: ArrayBuffer;
+    objectUrl: string;
+    duration: number;
+  }> | null>(null);
+
   const audioBufferRef = useRef<AudioBuffer | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
@@ -289,6 +326,22 @@ export default function HeroIntroPlayer({
   const offsetSecRef = useRef<number>(0);
   const durationRef = useRef<number>(DEFAULT_DURATION_SEC);
   const isPlayingRef = useRef<boolean>(false);
+  const activeAudioModeRef = useRef<'html-audio' | 'web-audio' | 'silent'>('silent');
+
+  const drawCurrentCanvasFrame = useCallback((progressRatio: number) => {
+    const canvas = canvasRef.current;
+    const ctx2d = canvas?.getContext('2d');
+    if (canvas && ctx2d) {
+      drawIntroFrame(
+        ctx2d,
+        canvas.width,
+        canvas.height,
+        photoImgRef.current,
+        logoImgRef.current,
+        progressRatio
+      );
+    }
+  }, []);
 
   // Preload image & logo into offscreen HTMLImageElements for Canvas drawing
   useEffect(() => {
@@ -297,6 +350,13 @@ export default function HeroIntroPlayer({
     photo.src = imageSrc;
     photo.onload = () => {
       photoImgRef.current = photo;
+      if (mode === 'canvas' && !isPlayingRef.current) {
+        drawCurrentCanvasFrame(
+          durationRef.current > 0
+            ? offsetSecRef.current / durationRef.current
+            : 0
+        );
+      }
     };
 
     const logo = new Image();
@@ -304,10 +364,17 @@ export default function HeroIntroPlayer({
     logo.src = logoSrc;
     logo.onload = () => {
       logoImgRef.current = logo;
+      if (mode === 'canvas' && !isPlayingRef.current) {
+        drawCurrentCanvasFrame(
+          durationRef.current > 0
+            ? offsetSecRef.current / durationRef.current
+            : 0
+        );
+      }
     };
-  }, [imageSrc, logoSrc]);
+  }, [drawCurrentCanvasFrame, imageSrc, logoSrc, mode]);
 
-  const stopAudioSource = useCallback(() => {
+  const stopWebAudioSource = useCallback(() => {
     if (sourceNodeRef.current) {
       try {
         sourceNodeRef.current.stop();
@@ -319,6 +386,13 @@ export default function HeroIntroPlayer({
     }
   }, []);
 
+  const stopHtmlAudio = useCallback(() => {
+    const el = audioElRef.current;
+    if (el && !el.paused) {
+      el.pause();
+    }
+  }, []);
+
   const stopRaf = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -326,20 +400,94 @@ export default function HeroIntroPlayer({
     }
   }, []);
 
-  useEffect(() => {
-    return () => {
-      stopRaf();
-      stopAudioSource();
-      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-        void audioCtxRef.current.close();
-      }
-      if (savedVideoUrl) {
-        URL.revokeObjectURL(savedVideoUrl);
-      }
-    };
-  }, [savedVideoUrl, stopAudioSource, stopRaf]);
+  const fetchVoiceWav = useCallback(async () => {
+    if (wavArrayBufferRef.current && wavObjectUrlRef.current) {
+      return {
+        arrayBuffer: wavArrayBufferRef.current,
+        objectUrl: wavObjectUrlRef.current,
+        duration: durationRef.current,
+      };
+    }
 
+    if (inflightFetchRef.current) {
+      return inflightFetchRef.current;
+    }
+
+    inflightFetchRef.current = (async () => {
+      const res = await fetch('/api/intro-voice.wav');
+      if (!res.ok) {
+        let errMessage = 'ভয়েস অডিও তৈরি করা সম্ভব হয়নি।';
+        try {
+          const data = (await res.json()) as { error?: string };
+          if (data.error) {
+            errMessage = data.error;
+          }
+        } catch {
+          // Ignore non-JSON error body
+        }
+        throw new Error(errMessage);
+      }
+
+      const arrayBuffer = await res.arrayBuffer();
+      if (arrayBuffer.byteLength < 100) {
+        throw new Error('ভয়েস অডিও ফাইলটি খালি পাওয়া গেছে।');
+      }
+
+      const wavBlob = new Blob([arrayBuffer], { type: 'audio/wav' });
+      const objectUrl = URL.createObjectURL(wavBlob);
+      const parsedDuration = parseWavDurationSec(arrayBuffer);
+      const finalDuration =
+        parsedDuration && parsedDuration > 2
+          ? parsedDuration
+          : DEFAULT_DURATION_SEC;
+
+      wavArrayBufferRef.current = arrayBuffer;
+      if (wavObjectUrlRef.current) {
+        URL.revokeObjectURL(wavObjectUrlRef.current);
+      }
+      wavObjectUrlRef.current = objectUrl;
+      setWavObjectUrl(objectUrl);
+
+      durationRef.current = finalDuration;
+      setDurationSec(finalDuration);
+
+      return {
+        arrayBuffer,
+        objectUrl,
+        duration: finalDuration,
+      };
+    })();
+
+    try {
+      return await inflightFetchRef.current;
+    } finally {
+      inflightFetchRef.current = null;
+    }
+  }, []);
+
+  // Preload Bengali voiceover in the background so Play/Save are instant
   useEffect(() => {
+    void fetchVoiceWav().catch(() => {
+      // Errors will surface explicitly when user triggers Play/Save
+    });
+  }, [fetchVoiceWav]);
+
+  // Draw initial frame whenever entering canvas mode so it is never blank
+  useEffect(() => {
+    if (mode === 'canvas' && !isPlayingRef.current) {
+      const ratio =
+        durationRef.current > 0
+          ? offsetSecRef.current / durationRef.current
+          : 0;
+      drawCurrentCanvasFrame(ratio);
+    }
+  }, [drawCurrentCanvasFrame, mode]);
+
+  // Sync mute state across both HTMLAudioElement and WebAudio GainNode
+  useEffect(() => {
+    if (audioElRef.current) {
+      audioElRef.current.muted = isMuted;
+    }
     if (gainNodeRef.current && audioCtxRef.current) {
       gainNodeRef.current.gain.setValueAtTime(
         isMuted ? 0 : 1,
@@ -348,7 +496,24 @@ export default function HeroIntroPlayer({
     }
   }, [isMuted]);
 
-  const ensureVoiceLoaded = useCallback(async (): Promise<AudioBuffer> => {
+  useEffect(() => {
+    return () => {
+      stopRaf();
+      stopWebAudioSource();
+      stopHtmlAudio();
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        void audioCtxRef.current.close();
+      }
+      if (wavObjectUrlRef.current) {
+        URL.revokeObjectURL(wavObjectUrlRef.current);
+      }
+      if (savedVideoUrl) {
+        URL.revokeObjectURL(savedVideoUrl);
+      }
+    };
+  }, [savedVideoUrl, stopHtmlAudio, stopRaf, stopWebAudioSource]);
+
+  const getOrCreateUnlockedAudioCtx = useCallback(async () => {
     if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
       audioCtxRef.current = new AudioContext();
     }
@@ -356,61 +521,33 @@ export default function HeroIntroPlayer({
     if (ctx.state === 'suspended') {
       await ctx.resume();
     }
-
-    if (audioBufferRef.current) {
-      return audioBufferRef.current;
-    }
-
-    if (!audioBase64Ref.current) {
-      const res = await fetch('/api/intro-voice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = (await res.json()) as {
-        audioBase64?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.audioBase64) {
-        throw new Error(
-          data.error || 'ভয়েস অডিও তৈরি করা সম্ভব হয়নি।'
-        );
-      }
-      audioBase64Ref.current = data.audioBase64;
-    }
-
-    const wavBuffer = base64ToArrayBuffer(audioBase64Ref.current);
-    const decoded = await ctx.decodeAudioData(wavBuffer.slice(0));
-    audioBufferRef.current = decoded;
-    durationRef.current = Math.max(decoded.duration, 10);
-    setDurationSec(durationRef.current);
-    return decoded;
+    return ctx;
   }, []);
 
-  const runCanvasLoop = useCallback(
-    (startOffsetSec: number, withAudioBuffer: AudioBuffer | null) => {
-      stopRaf();
-      stopAudioSource();
+  const ensureDecodedAudioBuffer = useCallback(
+    async (ctx: AudioContext): Promise<AudioBuffer> => {
+      if (audioBufferRef.current) {
+        return audioBufferRef.current;
+      }
+      const { arrayBuffer } = await fetchVoiceWav();
+      const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      audioBufferRef.current = decoded;
+      const finalDuration = Math.max(decoded.duration, 2);
+      durationRef.current = finalDuration;
+      setDurationSec(finalDuration);
+      return decoded;
+    },
+    [fetchVoiceWav]
+  );
 
+  const startVisualLoop = useCallback(
+    (startOffsetSec: number, audioMode: 'html-audio' | 'web-audio' | 'silent') => {
+      stopRaf();
       const total = durationRef.current;
       offsetSecRef.current = startOffsetSec >= total ? 0 : startOffsetSec;
       playStartPerfRef.current =
         performance.now() - offsetSecRef.current * 1000;
-
-      if (withAudioBuffer && audioCtxRef.current) {
-        const ctx = audioCtxRef.current;
-        const source = ctx.createBufferSource();
-        source.buffer = withAudioBuffer;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(isMuted ? 0 : 1, ctx.currentTime);
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        sourceNodeRef.current = source;
-        gainNodeRef.current = gain;
-
-        if (offsetSecRef.current < withAudioBuffer.duration) {
-          source.start(0, offsetSecRef.current);
-        }
-      }
+      activeAudioModeRef.current = audioMode;
 
       isPlayingRef.current = true;
       setIsPlaying(true);
@@ -419,30 +556,31 @@ export default function HeroIntroPlayer({
         if (!isPlayingRef.current) {
           return;
         }
-        const nowElapsed = (performance.now() - playStartPerfRef.current) / 1000;
-        const clampedElapsed = Math.min(total, Math.max(0, nowElapsed));
+
+        let currentTime =
+          (performance.now() - playStartPerfRef.current) / 1000;
+
+        if (activeAudioModeRef.current === 'html-audio' && audioElRef.current) {
+          const el = audioElRef.current;
+          if (!el.ended && Number.isFinite(el.currentTime)) {
+            currentTime = el.currentTime;
+          }
+          if (el.ended) {
+            currentTime = total;
+          }
+        }
+
+        const clampedElapsed = Math.min(total, Math.max(0, currentTime));
         offsetSecRef.current = clampedElapsed;
         setElapsedSec(clampedElapsed);
 
-        const canvas = canvasRef.current;
-        if (canvas) {
-          const ctx2d = canvas.getContext('2d');
-          if (ctx2d) {
-            drawIntroFrame(
-              ctx2d,
-              canvas.width,
-              canvas.height,
-              photoImgRef.current,
-              logoImgRef.current,
-              clampedElapsed / total
-            );
-          }
-        }
+        drawCurrentCanvasFrame(total > 0 ? clampedElapsed / total : 0);
 
         if (clampedElapsed >= total) {
           isPlayingRef.current = false;
           setIsPlaying(false);
-          stopAudioSource();
+          stopWebAudioSource();
+          stopHtmlAudio();
           return;
         }
         rafRef.current = requestAnimationFrame(step);
@@ -450,50 +588,94 @@ export default function HeroIntroPlayer({
 
       rafRef.current = requestAnimationFrame(step);
     },
-    [isMuted, stopAudioSource, stopRaf]
+    [drawCurrentCanvasFrame, stopHtmlAudio, stopRaf, stopWebAudioSource]
   );
 
   const handlePlayWithVoice = async (forceSilent = false) => {
     setErrorMsg(null);
     setMode('canvas');
+    stopRaf();
+    stopWebAudioSource();
+    stopHtmlAudio();
 
     if (forceSilent) {
       durationRef.current = DEFAULT_DURATION_SEC;
       setDurationSec(DEFAULT_DURATION_SEC);
-      runCanvasLoop(
-        offsetSecRef.current >= DEFAULT_DURATION_SEC ? 0 : offsetSecRef.current,
-        null
-      );
+      const startAt =
+        offsetSecRef.current >= DEFAULT_DURATION_SEC ? 0 : offsetSecRef.current;
+      startVisualLoop(startAt, 'silent');
       return;
+    }
+
+    // Unlock Web Audio right inside user gesture before any await
+    const ctxPromise = getOrCreateUnlockedAudioCtx();
+
+    // Fast path: WAV is already preloaded -> play synchronously via <audio>
+    if (wavObjectUrlRef.current && audioElRef.current) {
+      const el = audioElRef.current;
+      if (el.src !== wavObjectUrlRef.current) {
+        el.src = wavObjectUrlRef.current;
+      }
+      const total = durationRef.current;
+      const startAt = offsetSecRef.current >= total ? 0 : offsetSecRef.current;
+      el.currentTime = startAt;
+      el.muted = isMuted;
+
+      try {
+        await el.play();
+        startVisualLoop(startAt, 'html-audio');
+        return;
+      } catch {
+        // Fall through to Web Audio playback below
+      }
     }
 
     setIsLoadingVoice(true);
     try {
-      const buffer = await ensureVoiceLoaded();
-      const startAt =
-        offsetSecRef.current >= durationRef.current ? 0 : offsetSecRef.current;
-      runCanvasLoop(startAt, buffer);
+      const { objectUrl } = await fetchVoiceWav();
+      const total = durationRef.current;
+      const startAt = offsetSecRef.current >= total ? 0 : offsetSecRef.current;
+
+      // Try HTMLAudioElement first
+      const el = audioElRef.current;
+      if (el) {
+        if (el.src !== objectUrl) {
+          el.src = objectUrl;
+        }
+        el.currentTime = startAt;
+        el.muted = isMuted;
+        try {
+          await el.play();
+          startVisualLoop(startAt, 'html-audio');
+          return;
+        } catch {
+          // Fallback to unlocked Web Audio context below
+        }
+      }
+
+      // Guaranteed fallback: play via already-unlocked AudioContext
+      const ctx = await ctxPromise;
+      const decoded = await ensureDecodedAudioBuffer(ctx);
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(isMuted ? 0 : 1, ctx.currentTime);
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      sourceNodeRef.current = source;
+      gainNodeRef.current = gain;
+
+      if (startAt < decoded.duration) {
+        source.start(0, startAt);
+      }
+      startVisualLoop(startAt, 'web-audio');
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
           : 'ভয়েস অডিও লোড করতে সমস্যা হয়েছে।'
       );
-      // Render still first frame on canvas so the slot looks crisp
-      requestAnimationFrame(() => {
-        const canvas = canvasRef.current;
-        const ctx2d = canvas?.getContext('2d');
-        if (canvas && ctx2d) {
-          drawIntroFrame(
-            ctx2d,
-            canvas.width,
-            canvas.height,
-            photoImgRef.current,
-            logoImgRef.current,
-            0
-          );
-        }
-      });
+      requestAnimationFrame(() => drawCurrentCanvasFrame(0));
     } finally {
       setIsLoadingVoice(false);
     }
@@ -504,9 +686,10 @@ export default function HeroIntroPlayer({
       isPlayingRef.current = false;
       setIsPlaying(false);
       stopRaf();
-      stopAudioSource();
+      stopWebAudioSource();
+      stopHtmlAudio();
     } else {
-      void handlePlayWithVoice(errorMsg !== null && !audioBufferRef.current);
+      void handlePlayWithVoice(errorMsg !== null && !wavArrayBufferRef.current);
     }
   };
 
@@ -514,7 +697,7 @@ export default function HeroIntroPlayer({
     offsetSecRef.current = 0;
     setElapsedSec(0);
     setMode('canvas');
-    void handlePlayWithVoice(errorMsg !== null && !audioBufferRef.current);
+    void handlePlayWithVoice(errorMsg !== null && !wavArrayBufferRef.current);
   };
 
   const handleSaveVideoHere = async () => {
@@ -522,19 +705,25 @@ export default function HeroIntroPlayer({
       return;
     }
     setErrorMsg(null);
-    setSavedSuccess(false);
     setIsSavingVideo(true);
-    setSaveProgress(5);
+    setSaveProgress(3);
 
     // Stop active playback cleanly before recording
     isPlayingRef.current = false;
     setIsPlaying(false);
     stopRaf();
-    stopAudioSource();
+    stopWebAudioSource();
+    stopHtmlAudio();
+
+    let keepAliveOsc: OscillatorNode | null = null;
+    let monitorGain: GainNode | null = null;
+    let recordSource: AudioBufferSourceNode | null = null;
 
     try {
-      const buffer = await ensureVoiceLoaded();
-      const total = Math.max(buffer.duration, 10);
+      // Unlock AudioContext immediately inside click gesture
+      const ctx = await getOrCreateUnlockedAudioCtx();
+      const decoded = await ensureDecodedAudioBuffer(ctx);
+      const total = Math.max(decoded.duration, 2);
       durationRef.current = total;
       setDurationSec(total);
 
@@ -543,37 +732,69 @@ export default function HeroIntroPlayer({
         throw new Error('আপনার ব্রাউজার ভিডিও রেকর্ডিং সমর্থন করছে না।');
       }
 
+      // Mount visible canvas inside DOM so captureStream stays at full 30fps
       setMode('canvas');
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
 
-      const exportCanvas = document.createElement('canvas');
-      exportCanvas.width = 1280;
-      exportCanvas.height = 720;
-      const exportCtx = exportCanvas.getContext('2d');
-      if (!exportCtx) {
+      const targetCanvas = canvasRef.current;
+      if (!targetCanvas) {
         throw new Error('ক্যানভাস প্রস্তুত করা যায়নি।');
       }
-
-      const ctx = audioCtxRef.current ?? new AudioContext();
-      audioCtxRef.current = ctx;
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
+      const targetCtx = targetCanvas.getContext('2d');
+      if (!targetCtx) {
+        throw new Error('ক্যানভাস রেন্ডারিং প্রস্তুত করা যায়নি।');
       }
 
-      const audioDest = ctx.createMediaStreamDestination();
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(audioDest);
+      drawIntroFrame(
+        targetCtx,
+        targetCanvas.width,
+        targetCanvas.height,
+        photoImgRef.current,
+        logoImgRef.current,
+        0
+      );
 
-      const videoStream = exportCanvas.captureStream(30);
+      // Build Web Audio recording graph with active destination pull + silent keepalive
+      const audioDest = ctx.createMediaStreamDestination();
+      recordSource = ctx.createBufferSource();
+      recordSource.buffer = decoded;
+
+      // Connect voice to recorder stream
+      recordSource.connect(audioDest);
+
+      // Also connect to ctx.destination so Chromium actively clocks Web Audio frames
+      monitorGain = ctx.createGain();
+      monitorGain.gain.setValueAtTime(isMuted ? 0.0001 : 0.85, ctx.currentTime);
+      recordSource.connect(monitorGain);
+      monitorGain.connect(ctx.destination);
+
+      // Keepalive ultra-quiet signal into audioDest so Opus audio stream stays continuous
+      keepAliveOsc = ctx.createOscillator();
+      keepAliveOsc.frequency.setValueAtTime(440, ctx.currentTime);
+      const keepAliveGain = ctx.createGain();
+      keepAliveGain.gain.setValueAtTime(0.00001, ctx.currentTime);
+      keepAliveOsc.connect(keepAliveGain);
+      keepAliveGain.connect(audioDest);
+      keepAliveOsc.start();
+
+      const videoStream = targetCanvas.captureStream(30);
+      const audioTracks = audioDest.stream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        throw new Error('ভিডিওতে অডিও ট্র্যাক যুক্ত করা যায়নি।');
+      }
+
       const combinedStream = new MediaStream([
         ...videoStream.getVideoTracks(),
-        ...audioDest.stream.getAudioTracks(),
+        ...audioTracks,
       ]);
 
       const chunks: BlobPart[] = [];
       const recorder = new MediaRecorder(combinedStream, {
         mimeType,
         videoBitsPerSecond: 2_500_000,
+        audioBitsPerSecond: 128_000,
       });
 
       recorder.ondataavailable = (ev) => {
@@ -582,44 +803,43 @@ export default function HeroIntroPlayer({
         }
       };
 
-      const recordingDone = new Promise<Blob>((resolve) => {
+      const recordingDone = new Promise<Blob>((resolve, reject) => {
+        recorder.onerror = () => {
+          reject(new Error('ভিডিও রেকর্ডিংয়ে ত্রুটি হয়েছে।'));
+        };
         recorder.onstop = () => {
           resolve(new Blob(chunks, { type: mimeType }));
         };
       });
 
+      let sourceEnded = false;
+      recordSource.onended = () => {
+        sourceEnded = true;
+      };
+
       recorder.start(250);
-      source.start(0);
-      const startTime = performance.now();
+      await new Promise((r) => setTimeout(r, 60));
+
+      const audioStartCtxTime = ctx.currentTime;
+      recordSource.start(0);
 
       await new Promise<void>((resolve) => {
         const renderTick = () => {
-          const elapsed = (performance.now() - startTime) / 1000;
+          const elapsed = Math.max(0, ctx.currentTime - audioStartCtxTime);
           const pct = Math.min(1, elapsed / total);
-          setSaveProgress(Math.max(5, Math.round(pct * 100)));
+          setSaveProgress(Math.max(4, Math.min(99, Math.round(pct * 100))));
+          setElapsedSec(Math.min(total, elapsed));
 
           drawIntroFrame(
-            exportCtx,
-            exportCanvas.width,
-            exportCanvas.height,
+            targetCtx,
+            targetCanvas.width,
+            targetCanvas.height,
             photoImgRef.current,
             logoImgRef.current,
             pct
           );
 
-          // Mirror live progress onto visible canvas too
-          const visibleCtx = canvasRef.current?.getContext('2d');
-          if (visibleCtx && canvasRef.current) {
-            visibleCtx.drawImage(
-              exportCanvas,
-              0,
-              0,
-              canvasRef.current.width,
-              canvasRef.current.height
-            );
-          }
-
-          if (elapsed >= total) {
+          if ((elapsed >= total && sourceEnded) || elapsed >= total + 0.25) {
             resolve();
             return;
           }
@@ -628,26 +848,35 @@ export default function HeroIntroPlayer({
         requestAnimationFrame(renderTick);
       });
 
-      try {
-        source.stop();
-      } catch {
-        // Ignore if already ended
+      // Flush final Opus & VP8 frames before stopping MediaRecorder
+      await new Promise((r) => setTimeout(r, 220));
+      if (recorder.state === 'recording') {
+        try {
+          recorder.requestData();
+        } catch {
+          // Ignore if unsupported
+        }
+        recorder.stop();
       }
-      recorder.stop();
-      const videoBlob = await recordingDone;
 
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const videoBlob = await recordingDone;
+      if (!videoBlob || videoBlob.size === 0) {
+        throw new Error('ভিডিও ফাইল তৈরি হয়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
+      }
+
+      const ext: 'webm' | 'mp4' = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const nextUrl = URL.createObjectURL(videoBlob);
+      setSavedVideoExt(ext);
       setSavedVideoUrl((prev) => {
         if (prev) {
           URL.revokeObjectURL(prev);
         }
         return nextUrl;
       });
+      setSaveProgress(100);
       setMode('saved-video');
-      setSavedSuccess(true);
 
-      // Also download to device immediately
+      // Download immediately while staying on this exact section
       const downloadLink = document.createElement('a');
       downloadLink.href = nextUrl;
       downloadLink.download = `Special_English_Coaching_Intro.${ext}`;
@@ -661,6 +890,23 @@ export default function HeroIntroPlayer({
           : 'ভিডিও সেভ করতে সমস্যা হয়েছে।'
       );
     } finally {
+      try {
+        recordSource?.stop();
+        recordSource?.disconnect();
+      } catch {
+        // Ignore cleanup errors
+      }
+      try {
+        keepAliveOsc?.stop();
+        keepAliveOsc?.disconnect();
+      } catch {
+        // Ignore cleanup errors
+      }
+      try {
+        monitorGain?.disconnect();
+      } catch {
+        // Ignore cleanup errors
+      }
       setIsSavingVideo(false);
       setSaveProgress(0);
     }
@@ -668,6 +914,29 @@ export default function HeroIntroPlayer({
 
   return (
     <div className="relative h-72 overflow-hidden rounded-[8px] border border-[#F4F4F5]/12 bg-[#18181B] sm:h-96 lg:h-[450px]">
+      <audio
+        ref={audioElRef}
+        src={wavObjectUrl ?? undefined}
+        preload="auto"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 2) {
+            durationRef.current = d;
+            setDurationSec(d);
+          }
+        }}
+        onEnded={() => {
+          if (activeAudioModeRef.current === 'html-audio') {
+            isPlayingRef.current = false;
+            setIsPlaying(false);
+            offsetSecRef.current = durationRef.current;
+            setElapsedSec(durationRef.current);
+            drawCurrentCanvasFrame(1);
+          }
+        }}
+        className="hidden"
+      />
+
       {mode === 'poster' && (
         <>
           {!imageError ? (
@@ -846,6 +1115,7 @@ export default function HeroIntroPlayer({
             controls
             autoPlay
             playsInline
+            muted={isMuted}
             className="h-full w-full flex-1 bg-black object-cover"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F4F4F5]/12 bg-[#18181B] px-4 py-2.5">
@@ -857,7 +1127,7 @@ export default function HeroIntroPlayer({
             <div className="flex items-center gap-2">
               <a
                 href={savedVideoUrl}
-                download="Special_English_Coaching_Intro.webm"
+                download={`Special_English_Coaching_Intro.${savedVideoExt}`}
                 className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] bg-[#F59E0B] px-3 py-1 font-mono text-xs font-bold text-[#111113] hover:opacity-90 whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -880,7 +1150,7 @@ export default function HeroIntroPlayer({
         </div>
       )}
 
-      {/* Voice Generation Loading / Error Overlay */}
+      {/* Video Export Status Badge */}
       {isSavingVideo && (
         <div className="pointer-events-none absolute top-3 right-3 rounded-[4px] border border-[#F59E0B]/60 bg-[#111113]/90 px-3 py-1.5 font-mono text-xs font-bold text-[#F59E0B] tabular-nums shadow-lg">
           ভিডিও সেভ হচ্ছে... {saveProgress}%
@@ -893,7 +1163,10 @@ export default function HeroIntroPlayer({
           className="absolute inset-x-3 top-3 z-20 flex flex-col gap-2 rounded-[6px] border border-red-500/50 bg-[#111113]/95 p-3 text-xs text-red-300 shadow-xl"
         >
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-400"
+              aria-hidden="true"
+            />
             <span>{errorMsg}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">

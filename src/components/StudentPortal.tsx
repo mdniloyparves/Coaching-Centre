@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   UserCheck,
   BookOpenCheck,
@@ -11,12 +11,21 @@ import {
   AlertCircle,
   KeyRound,
   User,
+  Flame,
+  Award,
+  Check,
 } from 'lucide-react';
 import {
   DEMO_STUDENTS,
   type AttendanceStatus,
   type StudentProfile,
 } from '../data/studentPortalData';
+import {
+  getLastSevenDaySlots,
+  getStreakMotivationMessage,
+  recordDailyStudentLogin,
+  type StudyStreakRecord,
+} from '../utils/studyStreak';
 
 type PortalTab = 'attendance' | 'assignments' | 'exams';
 
@@ -53,44 +62,124 @@ function getAttendanceBadge(status: AttendanceStatus) {
   };
 }
 
-export default function StudentPortal() {
-  const [activeStudent, setActiveStudent] = useState<StudentProfile | null>(null);
+interface StudentPortalProps {
+  activeStudent?: StudentProfile | null;
+  onStudentSessionChange?: (
+    student: StudentProfile | null,
+    token: string | null
+  ) => void;
+}
+
+export default function StudentPortal({
+  activeStudent: controlledStudent,
+  onStudentSessionChange,
+}: StudentPortalProps) {
+  const [internalStudent, setInternalStudent] = useState<StudentProfile | null>(
+    null
+  );
+  const activeStudent =
+    controlledStudent !== undefined ? controlledStudent : internalStudent;
+
+  const [studyStreak, setStudyStreak] = useState<StudyStreakRecord | null>(null);
   const [activeTab, setActiveTab] = useState<PortalTab>('attendance');
   const [studentIdInput, setStudentIdInput] = useState('SECC-2026-101');
   const [pinInput, setPinInput] = useState('6697');
   const [loginError, setLoginError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const handleLoginSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (activeStudent) {
+      setStudyStreak(recordDailyStudentLogin(activeStudent.id));
+    } else {
+      setStudyStreak(null);
+    }
+  }, [activeStudent?.id]);
+
+  const activateStudentSession = (
+    student: StudentProfile,
+    token: string | null = null
+  ) => {
+    const streak = recordDailyStudentLogin(student.id);
+    setInternalStudent(student);
+    onStudentSessionChange?.(student, token);
+    setStudyStreak(streak);
+    setActiveTab('attendance');
+  };
+
+  const performServerLogin = async (
+    studentId: string,
+    pin: string,
+    fallbackDemo?: StudentProfile
+  ) => {
+    setIsLoggingIn(true);
+    setLoginError('');
+
+    try {
+      const response = await fetch('/api/student-portal/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentId, pin }),
+      });
+
+      const data = (await response.json()) as {
+        student?: StudentProfile;
+        studentToken?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !data.student) {
+        if (fallbackDemo && response.status >= 500) {
+          activateStudentSession(fallbackDemo, null);
+          return;
+        }
+        setLoginError(
+          data.error ||
+            'সঠিক স্টুডেন্ট আইডি ও পিন দিন অথবা নিচের ডেমো প্রোফাইলগুলোর যেকোনো একটি নির্বাচন করুন।'
+        );
+        return;
+      }
+
+      activateStudentSession(data.student, data.studentToken ?? null);
+    } catch {
+      if (fallbackDemo) {
+        activateStudentSession(fallbackDemo, null);
+        return;
+      }
+      setLoginError(
+        'লগইন যাচাই করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
+      );
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isLoggingIn) return;
+
     const cleanedId = studentIdInput.trim().toUpperCase();
     const cleanedPin = pinInput.trim();
-
-    const matched = DEMO_STUDENTS.find(
-      (student) => student.id === cleanedId && student.pin === cleanedPin
-    );
-
-    if (!matched) {
+    if (!cleanedId || !cleanedPin) {
       setLoginError(
         'সঠিক স্টুডেন্ট আইডি ও পিন দিন অথবা নিচের ডেমো প্রোফাইলগুলোর যেকোনো একটি নির্বাচন করুন।'
       );
       return;
     }
 
-    setLoginError('');
-    setActiveStudent(matched);
-    setActiveTab('attendance');
+    await performServerLogin(cleanedId, cleanedPin);
   };
 
-  const handleDemoSelect = (student: StudentProfile) => {
+  const handleDemoSelect = async (student: StudentProfile) => {
+    if (isLoggingIn) return;
     setStudentIdInput(student.id);
     setPinInput(student.pin);
-    setLoginError('');
-    setActiveStudent(student);
-    setActiveTab('attendance');
+    await performServerLogin(student.id, student.pin, student);
   };
 
   const handleLogout = () => {
-    setActiveStudent(null);
+    setInternalStudent(null);
+    onStudentSessionChange?.(null, null);
+    setStudyStreak(null);
     setLoginError('');
   };
 
@@ -201,10 +290,11 @@ export default function StudentPortal() {
 
               <button
                 type="submit"
-                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-[#F59E0B] px-6 py-3 font-mono text-xs font-bold uppercase tracking-[0.1em] text-[#111113] transition-opacity hover:opacity-90 cursor-pointer"
+                disabled={isLoggingIn}
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-[#F59E0B] px-6 py-3 font-mono text-xs font-bold uppercase tracking-[0.1em] text-[#111113] transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
                 <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>ড্যাশবোর্ডে প্রবেশ করুন</span>
+                <span>{isLoggingIn ? 'যাচাই হচ্ছে...' : 'ড্যাশবোর্ডে প্রবেশ করুন'}</span>
               </button>
             </form>
           </div>
@@ -281,23 +371,113 @@ export default function StudentPortal() {
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {DEMO_STUDENTS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => handleDemoSelect(s)}
-                  className={`rounded-[2px] border px-3 py-1.5 font-sans text-xs font-semibold transition-colors cursor-pointer ${
-                    s.id === activeStudent.id
-                      ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
-                      : 'border-[#F4F4F5]/12 text-[#F4F4F5]/65 hover:border-[#F4F4F5]/30 hover:text-[#F4F4F5]'
-                  }`}
+            <div className="flex flex-col items-start gap-3 sm:items-end">
+              {studyStreak && (
+                <div
+                  aria-label="দৈনিক স্টাডি স্ট্রিক ব্যাজ"
+                  className="flex items-center gap-3 rounded-[6px] border border-[#F59E0B]/45 bg-[#18181B] px-4 py-2.5 shadow-sm"
                 >
-                  {s.name}
-                </button>
-              ))}
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] bg-[#F59E0B]/15 text-[#F59E0B]">
+                    <Flame className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-display text-xl font-bold leading-none text-[#F59E0B] tabular-nums">
+                        {toBengaliDigits(studyStreak.currentStreak)} দিন
+                      </span>
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#F4F4F5]/75">
+                        Study Streak
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] text-[#F4F4F5]/65 tabular-nums">
+                      সেরা: {toBengaliDigits(studyStreak.bestStreak)} দিন ·{' '}
+                      <span className="text-emerald-400">
+                        {studyStreak.justIncrementedToday
+                          ? '+১ দিন যুক্ত হয়েছে'
+                          : 'আজকের চেক-ইন সম্পন্ন'}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {DEMO_STUDENTS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleDemoSelect(s)}
+                    className={`rounded-[2px] border px-3 py-1.5 font-sans text-xs font-semibold transition-colors cursor-pointer ${
+                      s.id === activeStudent.id
+                        ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
+                        : 'border-[#F4F4F5]/12 text-[#F4F4F5]/65 hover:border-[#F4F4F5]/30 hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
+
+          {/* Daily Study Streak Continuity Strip */}
+          {studyStreak && (
+            <div className="flex flex-col justify-between gap-4 border-b border-[#F4F4F5]/12 bg-gradient-to-r from-[#043628]/35 via-[#18181B] to-[#18181B] px-6 py-4 sm:flex-row sm:items-center sm:px-8">
+              <div className="flex items-start gap-3">
+                <Award
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#F59E0B]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="text-sm font-bold text-[#F4F4F5]">
+                    দৈনিক পড়াশোনার ধারাবাহিকতা ({toBengaliDigits(studyStreak.currentStreak)}{' '}
+                    দিনের স্ট্রিক)
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#F4F4F5]/75">
+                    {getStreakMotivationMessage(studyStreak.currentStreak)}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                aria-label="গত ৭ দিনের লগইন ধারাবাহিকতা"
+                className="flex items-center gap-1.5 self-start sm:self-auto"
+              >
+                {getLastSevenDaySlots(studyStreak.checkedDates).map((slot) => (
+                  <div
+                    key={slot.dateKey}
+                    className="flex flex-col items-center gap-1"
+                  >
+                    <div
+                      title={slot.dateKey}
+                      className={`flex h-8 w-8 items-center justify-center rounded-[4px] border text-xs font-bold transition-colors ${
+                        slot.completed
+                          ? slot.isToday
+                            ? 'border-[#F59E0B] bg-[#F59E0B] text-[#111113] shadow-[0_0_16px_rgba(245,158,11,0.35)]'
+                            : 'border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#F59E0B]'
+                          : 'border-[#F4F4F5]/12 bg-[#111113] text-[#F4F4F5]/30'
+                      }`}
+                    >
+                      {slot.completed ? (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <span aria-hidden="true">·</span>
+                      )}
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] ${
+                        slot.isToday
+                          ? 'font-bold text-[#F59E0B]'
+                          : 'text-[#F4F4F5]/55'
+                      }`}
+                    >
+                      {slot.dayLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* 3 Summary KPI Cards */}
           <div className="grid grid-cols-1 divide-y divide-[#F4F4F5]/12 border-b border-[#F4F4F5]/12 sm:grid-cols-3 sm:divide-x sm:divide-y-0">

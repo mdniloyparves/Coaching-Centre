@@ -20,6 +20,7 @@
     }
 
     .motion-float,
+    .motion-float-subtle,
     .motion-sheen,
     .motion-orbit,
     .motion-glow,
@@ -51,6 +52,16 @@
   }
   50% {
     transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes floatCardSubtle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
   }
 }
 
@@ -133,6 +144,11 @@
   animation: floatGentle 3.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
+.motion-float-subtle {
+  animation: floatCardSubtle 5.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform;
+}
+
 .motion-sheen {
   animation: sheenSweep 3.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
@@ -151,6 +167,284 @@
 
 .motion-particle-b {
   animation: particleDriftB 6.8s ease-in-out infinite;
+}
+
+/* ========================================================================== */
+/* AMBIENT NEON ACCENT COLOR THEMES (Emerald Green | Amber Gold | Royal Indigo) */
+/* ========================================================================== */
+
+:root,
+html[data-accent-theme="amber"] {
+  --neon-accent: #F59E0B;
+  --neon-accent-soft: #FBBF24;
+  --neon-solid: #F59E0B;
+  --neon-solid-text: #111113;
+  --neon-rgb: 245, 158, 11;
+  --neon-glow-ambient: rgba(245, 158, 11, 0.16);
+  --neon-glow-outer: rgba(245, 158, 11, 0.24);
+  --neon-border-halo: rgba(245, 158, 11, 0.38);
+  --neon-hero-wash: rgba(245, 158, 11, 0.15);
+  --neon-secondary-wash: rgba(4, 54, 40, 0.24);
+}
+
+html[data-accent-theme="emerald"] {
+  --neon-accent: #34D399;
+  --neon-accent-soft: #6EE7B7;
+  --neon-solid: #10B981;
+  --neon-solid-text: #06281E;
+  --neon-rgb: 52, 211, 153;
+  --neon-glow-ambient: rgba(52, 211, 153, 0.17);
+  --neon-glow-outer: rgba(16, 185, 129, 0.26);
+  --neon-border-halo: rgba(52, 211, 153, 0.42);
+  --neon-hero-wash: rgba(16, 185, 129, 0.18);
+  --neon-secondary-wash: rgba(6, 78, 59, 0.28);
+}
+
+html[data-accent-theme="indigo"] {
+  --neon-accent: #818CF8;
+  --neon-accent-soft: #A5B4FC;
+  --neon-solid: #6366F1;
+  --neon-solid-text: #FFFFFF;
+  --neon-rgb: 129, 140, 248;
+  --neon-glow-ambient: rgba(129, 140, 248, 0.18);
+  --neon-glow-outer: rgba(99, 102, 241, 0.3);
+  --neon-border-halo: rgba(129, 140, 248, 0.46);
+  --neon-hero-wash: rgba(99, 102, 241, 0.2);
+  --neon-secondary-wash: rgba(49, 46, 129, 0.3);
+}
+
+/* Override accent utility tokens when Emerald Green or Royal Indigo is active */
+html[data-accent-theme="emerald"] .text-\[\#F59E0B\],
+html[data-accent-theme="indigo"] .text-\[\#F59E0B\] {
+  color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .text-\[\#F59E0B\]\/90,
+html[data-accent-theme="indigo"] .text-\[\#F59E0B\]\/90 {
+  color: rgba(var(--neon-rgb), 0.9);
+}
+
+html[data-accent-theme="emerald"] .text-\[\#F59E0B\]\/80,
+html[data-accent-theme="indigo"] .text-\[\#F59E0B\]\/80 {
+  color: rgba(var(--neon-rgb), 0.8);
+}
+
+html[data-accent-theme="emerald"] .text-\[\#F59E0B\]\/70,
+html[data-accent-theme="indigo"] .text-\[\#F59E0B\]\/70 {
+  color: rgba(var(--neon-rgb), 0.7);
+}
+
+html[data-accent-theme="emerald"] .bg-\[\#F59E0B\],
+html[data-accent-theme="indigo"] .bg-\[\#F59E0B\] {
+  background-color: var(--neon-solid);
+}
+
+html[data-accent-theme="emerald"] .bg-\[\#F59E0B\].text-\[\#111113\],
+html[data-accent-theme="indigo"] .bg-\[\#F59E0B\].text-\[\#111113\] {
+  color: var(--neon-solid-text);
+}
+
+html[data-accent-theme="emerald"] .bg-\[\#F59E0B\]\/10,
+html[data-accent-theme="indigo"] .bg-\[\#F59E0B\]\/10 {
+  background-color: rgba(var(--neon-rgb), 0.1);
+}
+
+html[data-accent-theme="emerald"] .bg-\[\#F59E0B\]\/15,
+html[data-accent-theme="indigo"] .bg-\[\#F59E0B\]\/15 {
+  background-color: rgba(var(--neon-rgb), 0.15);
+}
+
+html[data-accent-theme="emerald"] .bg-\[\#F59E0B\]\/25,
+html[data-accent-theme="indigo"] .bg-\[\#F59E0B\]\/25 {
+  background-color: rgba(var(--neon-rgb), 0.25);
+}
+
+html[data-accent-theme="emerald"] .bg-\[\#F59E0B\]\/35,
+html[data-accent-theme="indigo"] .bg-\[\#F59E0B\]\/35 {
+  background-color: rgba(var(--neon-rgb), 0.35);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\],
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\] {
+  border-color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/30,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/30 {
+  border-color: rgba(var(--neon-rgb), 0.3);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/35,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/35 {
+  border-color: rgba(var(--neon-rgb), 0.35);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/40,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/40 {
+  border-color: rgba(var(--neon-rgb), 0.4);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/45,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/45 {
+  border-color: rgba(var(--neon-rgb), 0.45);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/50,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/50 {
+  border-color: rgba(var(--neon-rgb), 0.5);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/55,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/55 {
+  border-color: rgba(var(--neon-rgb), 0.55);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/60,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/60 {
+  border-color: rgba(var(--neon-rgb), 0.6);
+}
+
+html[data-accent-theme="emerald"] .border-\[\#F59E0B\]\/70,
+html[data-accent-theme="indigo"] .border-\[\#F59E0B\]\/70 {
+  border-color: rgba(var(--neon-rgb), 0.7);
+}
+
+html[data-accent-theme="emerald"] .ring-\[\#F59E0B\]\/30,
+html[data-accent-theme="indigo"] .ring-\[\#F59E0B\]\/30 {
+  --tw-ring-color: rgba(var(--neon-rgb), 0.3);
+}
+
+html[data-accent-theme="emerald"] .ring-\[\#F59E0B\]\/50,
+html[data-accent-theme="indigo"] .ring-\[\#F59E0B\]\/50 {
+  --tw-ring-color: rgba(var(--neon-rgb), 0.5);
+}
+
+html[data-accent-theme="emerald"] .ring-\[\#F59E0B\]\/70,
+html[data-accent-theme="indigo"] .ring-\[\#F59E0B\]\/70 {
+  --tw-ring-color: rgba(var(--neon-rgb), 0.7);
+}
+
+html[data-accent-theme="emerald"] .accent-\[\#F59E0B\],
+html[data-accent-theme="indigo"] .accent-\[\#F59E0B\] {
+  accent-color: var(--neon-solid);
+}
+
+html[data-accent-theme="emerald"] .decoration-\[\#F59E0B\],
+html[data-accent-theme="indigo"] .decoration-\[\#F59E0B\] {
+  text-decoration-color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .hover\:text-\[\#F59E0B\]:hover,
+html[data-accent-theme="indigo"] .hover\:text-\[\#F59E0B\]:hover {
+  color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .hover\:bg-\[\#F59E0B\]:hover,
+html[data-accent-theme="indigo"] .hover\:bg-\[\#F59E0B\]:hover {
+  background-color: var(--neon-solid);
+}
+
+html[data-accent-theme="emerald"] .hover\:bg-\[\#F59E0B\].hover\:text-\[\#111113\]:hover,
+html[data-accent-theme="indigo"] .hover\:bg-\[\#F59E0B\].hover\:text-\[\#111113\]:hover {
+  color: var(--neon-solid-text);
+}
+
+html[data-accent-theme="emerald"] .hover\:bg-\[\#F59E0B\]\/15:hover,
+html[data-accent-theme="indigo"] .hover\:bg-\[\#F59E0B\]\/15:hover {
+  background-color: rgba(var(--neon-rgb), 0.15);
+}
+
+html[data-accent-theme="emerald"] .hover\:bg-\[\#F59E0B\]\/25:hover,
+html[data-accent-theme="indigo"] .hover\:bg-\[\#F59E0B\]\/25:hover {
+  background-color: rgba(var(--neon-rgb), 0.25);
+}
+
+html[data-accent-theme="emerald"] .hover\:border-\[\#F59E0B\]:hover,
+html[data-accent-theme="indigo"] .hover\:border-\[\#F59E0B\]:hover {
+  border-color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .hover\:border-\[\#F59E0B\]\/40:hover,
+html[data-accent-theme="indigo"] .hover\:border-\[\#F59E0B\]\/40:hover {
+  border-color: rgba(var(--neon-rgb), 0.4);
+}
+
+html[data-accent-theme="emerald"] .hover\:border-\[\#F59E0B\]\/50:hover,
+html[data-accent-theme="indigo"] .hover\:border-\[\#F59E0B\]\/50:hover {
+  border-color: rgba(var(--neon-rgb), 0.5);
+}
+
+html[data-accent-theme="emerald"] .hover\:border-\[\#F59E0B\]\/60:hover,
+html[data-accent-theme="indigo"] .hover\:border-\[\#F59E0B\]\/60:hover {
+  border-color: rgba(var(--neon-rgb), 0.6);
+}
+
+html[data-accent-theme="emerald"] .focus\:border-\[\#F59E0B\]:focus,
+html[data-accent-theme="indigo"] .focus\:border-\[\#F59E0B\]:focus {
+  border-color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .focus-visible\:outline-\[\#F59E0B\]:focus-visible,
+html[data-accent-theme="indigo"] .focus-visible\:outline-\[\#F59E0B\]:focus-visible {
+  outline-color: var(--neon-accent);
+}
+
+html[data-accent-theme="emerald"] .group:hover .group-hover\:bg-\[\#F59E0B\],
+html[data-accent-theme="indigo"] .group:hover .group-hover\:bg-\[\#F59E0B\] {
+  background-color: var(--neon-solid);
+}
+
+html[data-accent-theme="emerald"] .group:hover .group-hover\:text-\[\#FBBF24\],
+html[data-accent-theme="indigo"] .group:hover .group-hover\:text-\[\#FBBF24\] {
+  color: var(--neon-accent-soft);
+}
+
+html[data-accent-theme="emerald"] .group:hover .group-hover\:border-\[\#F59E0B\]\/30,
+html[data-accent-theme="indigo"] .group:hover .group-hover\:border-\[\#F59E0B\]\/30 {
+  border-color: rgba(var(--neon-rgb), 0.3);
+}
+
+html[data-accent-theme="emerald"] .group:hover .group-hover\:border-\[\#F59E0B\]\/55,
+html[data-accent-theme="indigo"] .group:hover .group-hover\:border-\[\#F59E0B\]\/55 {
+  border-color: rgba(var(--neon-rgb), 0.55);
+}
+
+html[data-accent-theme="emerald"] .group:focus-within .group-focus-within\:border-\[\#F59E0B\]\/55,
+html[data-accent-theme="indigo"] .group:focus-within .group-focus-within\:border-\[\#F59E0B\]\/55 {
+  border-color: rgba(var(--neon-rgb), 0.55);
+}
+
+html[data-accent-theme="emerald"] ::selection,
+html[data-accent-theme="indigo"] ::selection {
+  background-color: var(--neon-solid);
+  color: var(--neon-solid-text);
+}
+
+html[data-accent-theme="emerald"] .via-\[\#F59E0B\]\/30,
+html[data-accent-theme="indigo"] .via-\[\#F59E0B\]\/30 {
+  --tw-gradient-via: rgba(var(--neon-rgb), 0.3);
+}
+
+html[data-accent-theme="emerald"] .via-\[\#F59E0B\]\/85,
+html[data-accent-theme="indigo"] .via-\[\#F59E0B\]\/85 {
+  --tw-gradient-via: rgba(var(--neon-rgb), 0.85);
+}
+
+html[data-accent-theme="emerald"] .group:hover .group-hover\:shadow-\[0_8px_24px_-6px_rgba\(245\,158\,11\,0\.45\)\],
+html[data-accent-theme="indigo"] .group:hover .group-hover\:shadow-\[0_8px_24px_-6px_rgba\(245\,158\,11\,0\.45\)\] {
+  box-shadow: 0 8px 24px -6px rgba(var(--neon-rgb), 0.45);
+}
+
+html[data-accent-theme="emerald"] .shadow-\[0_0_16px_rgba\(245\,158\,11\,0\.35\)\],
+html[data-accent-theme="indigo"] .shadow-\[0_0_16px_rgba\(245\,158\,11\,0\.35\)\] {
+  box-shadow: 0 0 16px rgba(var(--neon-rgb), 0.35);
+}
+
+/* Variable-driven GlowCard hover border and bloom */
+.group:hover .glow-card-themed,
+.group:focus-within .glow-card-themed {
+  border-color: var(--neon-border-halo);
+  box-shadow: 0 22px 48px -14px var(--neon-glow-outer);
 }
 
 

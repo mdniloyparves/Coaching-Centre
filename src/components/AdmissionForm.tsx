@@ -1,24 +1,34 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  Check,
   CheckCircle2,
-  Phone,
+  Copy,
   MapPin,
   MessageCircle,
+  Phone,
   RotateCcw,
-  AlertCircle,
+  Smartphone,
+  Video,
 } from 'lucide-react';
 import {
   BATCH_OPTIONS,
-  BATCH_TIME_OPTIONS,
-  COURSE_OPTIONS,
+  OFFLINE_BATCH_TIME_OPTIONS,
+  ONLINE_BATCH_TIME_OPTIONS,
+  ONLINE_PAYMENT_METHODS,
+  ONLINE_PAYMENT_NUMBER,
   type AdmissionSubmission,
   type BatchOption,
   type BatchTimeOption,
   type CourseOption,
+  type OnlinePaymentMethod,
+  type StudyModeOption,
 } from '../types/admission';
 
 interface AdmissionFormProps {
   preselectedBatch: BatchOption | '';
+  preselectedStudyMode?: StudyModeOption;
+  selectionNonce?: number;
 }
 
 interface FormErrors {
@@ -27,7 +37,7 @@ interface FormErrors {
   mobile?: string;
   guardianMobile?: string;
   batchTime?: string;
-  courseOption?: string;
+  transactionId?: string;
   institution?: string;
 }
 
@@ -60,24 +70,82 @@ function normalizeMobileNumber(input: string): string {
   return converted;
 }
 
-export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) {
+export default function AdmissionForm({
+  preselectedBatch,
+  preselectedStudyMode = 'Offline Campus',
+  selectionNonce = 0,
+}: AdmissionFormProps) {
   const [studentName, setStudentName] = useState('');
+  const [studyMode, setStudyMode] = useState<StudyModeOption>(preselectedStudyMode);
   const [batch, setBatch] = useState<BatchOption | ''>(preselectedBatch);
   const [mobile, setMobile] = useState('');
   const [guardianMobile, setGuardianMobile] = useState('');
   const [batchTime, setBatchTime] = useState<BatchTimeOption | ''>('');
-  const [courseOption, setCourseOption] = useState<CourseOption | ''>('Combo');
+  const defaultCourseOption: CourseOption = 'Combo';
+  const [paymentMethod, setPaymentMethod] = useState<OnlinePaymentMethod>('bKash');
+  const [transactionId, setTransactionId] = useState('');
+  const [copiedPaymentNumber, setCopiedPaymentNumber] = useState(false);
   const [institution, setInstitution] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
   const [submission, setSubmission] = useState<AdmissionSubmission | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
+    if (!selectionNonce && !preselectedBatch) return;
+
     if (preselectedBatch) {
       setBatch(preselectedBatch);
       setErrors((prev) => ({ ...prev, batch: undefined }));
-      setSubmission(null);
     }
-  }, [preselectedBatch]);
+    if (preselectedStudyMode) {
+      setStudyMode(preselectedStudyMode);
+      if (preselectedStudyMode === 'Online Course') {
+        setBatchTime(ONLINE_BATCH_TIME_OPTIONS[0]);
+        setErrors((prev) => ({ ...prev, batchTime: undefined }));
+      } else {
+        setBatchTime((prev) =>
+          ONLINE_BATCH_TIME_OPTIONS.includes(
+            prev as (typeof ONLINE_BATCH_TIME_OPTIONS)[number]
+          )
+            ? ''
+            : prev
+        );
+      }
+    }
+    setSubmission(null);
+    setSubmitError('');
+  }, [preselectedBatch, preselectedStudyMode, selectionNonce]);
+
+  const handleStudyModeSwitch = (nextMode: StudyModeOption) => {
+    setStudyMode(nextMode);
+    setErrors((prev) => ({ ...prev, transactionId: undefined }));
+    if (nextMode === 'Online Course') {
+      if (
+        !batchTime ||
+        OFFLINE_BATCH_TIME_OPTIONS.includes(
+          batchTime as (typeof OFFLINE_BATCH_TIME_OPTIONS)[number]
+        )
+      ) {
+        setBatchTime(ONLINE_BATCH_TIME_OPTIONS[0]);
+        setErrors((prev) => ({ ...prev, batchTime: undefined }));
+      }
+    } else if (
+      ONLINE_BATCH_TIME_OPTIONS.includes(
+        batchTime as (typeof ONLINE_BATCH_TIME_OPTIONS)[number]
+      )
+    ) {
+      setBatchTime('');
+    }
+  };
+
+  const handleCopyPaymentNumber = () => {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(ONLINE_PAYMENT_NUMBER).catch(() => {});
+    }
+    setCopiedPaymentNumber(true);
+    window.setTimeout(() => setCopiedPaymentNumber(false), 1800);
+  };
 
   const validate = (): boolean => {
     const nextErrors: FormErrors = {};
@@ -105,8 +173,14 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
       nextErrors.batchTime = 'অনুগ্রহ করে পছন্দের ব্যাচ সময় নির্বাচন করুন।';
     }
 
-    if (!courseOption) {
-      nextErrors.courseOption = 'অনুগ্রহ করে একটি কোর্স অপশন নির্বাচন করুন।';
+    if (
+      studyMode === 'Online Course' &&
+      paymentMethod !== 'Pay Later' &&
+      transactionId.trim().length > 0 &&
+      transactionId.trim().length < 4
+    ) {
+      nextErrors.transactionId =
+        'সঠিক Transaction ID (কমপক্ষে ৪ অক্ষর) দিন অথবা খালি রেখে পরে WhatsApp-এ পাঠান।';
     }
 
     if (!institution.trim() || institution.trim().length < 2) {
@@ -117,51 +191,112 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!validate() || !batch || !batchTime || !courseOption) {
+    if (isSubmitting || !validate() || !batch || !batchTime) {
       return;
     }
 
     const normalizedMobile = normalizeMobileNumber(mobile);
     const normalizedGuardianMobile = normalizeMobileNumber(guardianMobile);
-    const randomCode = Math.floor(1000 + Math.random() * 9000);
-    const referenceId = `SECC-${new Date().getFullYear()}-${randomCode}`;
 
-    setSubmission({
-      referenceId,
-      studentName: studentName.trim(),
-      batch,
-      mobile: normalizedMobile,
-      guardianMobile: normalizedGuardianMobile,
-      batchTime,
-      courseOption,
-      institution: institution.trim(),
-      submittedAt: new Date().toLocaleDateString('bn-BD', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }),
-    });
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    try {
+      const response = await fetch('/api/admissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentName: studentName.trim(),
+          batch,
+          studyMode,
+          paymentMethod: studyMode === 'Online Course' ? paymentMethod : undefined,
+          transactionId:
+            studyMode === 'Online Course' && paymentMethod !== 'Pay Later'
+              ? transactionId.trim() || undefined
+              : undefined,
+          mobile: normalizedMobile,
+          guardianMobile: normalizedGuardianMobile,
+          batchTime,
+          courseOption: defaultCourseOption,
+          institution: institution.trim(),
+        }),
+      });
+
+      const data = (await response.json()) as {
+        admission?: AdmissionSubmission;
+        error?: string;
+      };
+
+      if (!response.ok || !data.admission) {
+        setSubmitError(
+          data.error || 'আবেদন জমা দেওয়া সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+        );
+        return;
+      }
+
+      setSubmission(data.admission);
+    } catch {
+      setSubmitError(
+        'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
     setSubmission(null);
     setStudentName('');
+    setStudyMode(preselectedStudyMode || 'Offline Campus');
     setBatch(preselectedBatch || '');
     setMobile('');
     setGuardianMobile('');
-    setBatchTime('');
-    setCourseOption('Combo');
+    setBatchTime(
+      preselectedStudyMode === 'Online Course' ? ONLINE_BATCH_TIME_OPTIONS[0] : ''
+    );
+    setPaymentMethod('bKash');
+    setTransactionId('');
     setInstitution('');
     setErrors({});
+    setSubmitError('');
   };
 
   const whatsappShareUrl = submission
     ? `https://wa.me/8801571236697?text=${encodeURIComponent(
-        `আসসালামু আলাইকুম, আমি Special English Coaching Centre-এ ভর্তির আবেদন করেছি।\nরেফারেন্স কোড: ${submission.referenceId}\nশিক্ষার্থীর নাম: ${submission.studentName}\nশ্রেণি/ব্যাচ: ${submission.batch}\nকোর্স অপশন: ${submission.courseOption}\nপছন্দের ব্যাচ সময়: ${submission.batchTime}\nশিক্ষার্থীর মোবাইল: ${submission.mobile}\nঅভিভাবকের মোবাইল: ${submission.guardianMobile}\nশিক্ষা প্রতিষ্ঠান: ${submission.institution}`
+        [
+          'আসসালামু আলাইকুম, আমি Special English Coaching Centre-এ ভর্তির আবেদন করেছি।',
+          `রেফারেন্স কোড: ${submission.referenceId}`,
+          `ক্লাসের মাধ্যম: ${
+            submission.studyMode === 'Online Course'
+              ? 'Online Course (Live + Recorded)'
+              : 'Offline Campus Batch'
+          }`,
+          `শিক্ষার্থীর নাম: ${submission.studentName}`,
+          `শ্রেণি/ব্যাচ: ${submission.batch}`,
+          `কোর্স অপশন: ${submission.courseOption}`,
+          `পছন্দের ব্যাচ সময়: ${submission.batchTime}`,
+          ...(submission.studyMode === 'Online Course'
+            ? [
+                `পেমেন্ট মাধ্যম: ${submission.paymentMethod || 'Pay Later'}`,
+                ...(submission.transactionId
+                  ? [`Transaction ID: ${submission.transactionId}`]
+                  : []),
+              ]
+            : []),
+          `শিক্ষার্থীর মোবাইল: ${submission.mobile}`,
+          `অভিভাবকের মোবাইল: ${submission.guardianMobile}`,
+          `শিক্ষা প্রতিষ্ঠান: ${submission.institution}`,
+        ].join('\n')
       )}`
     : '#';
+
+  const paymentMethodLabel = (method?: OnlinePaymentMethod) => {
+    if (method === 'bKash') return 'bKash (Send Money)';
+    if (method === 'Nagad') return 'Nagad (Send Money)';
+    return 'পরে পেমেন্ট করবো';
+  };
 
   return (
     <section
@@ -180,8 +315,10 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
           ১লা জানুয়ারীর নতুন ব্যাচে আপনার আসন নিশ্চিত করুন
         </h2>
         <p className="mt-4 text-base leading-[1.6] text-[#F4F4F5]/70">
-          প্রতিটি ব্যাচে সর্বোচ্চ ২০ জন শিক্ষার্থী হওয়ায় আগে আসলে আগে পাবেন ভিত্তিতে ভর্তি নেওয়া
-          হচ্ছে। নিচের নিবন্ধন ফর্মটি পূরণ করুন।
+          অফলাইন ক্যাম্পাস (সর্বোচ্চ ২০ জন প্রতি ব্যাচে) অথবা{' '}
+          <strong className="font-semibold text-[#F4F4F5]">Online Course</strong>{' '}
+          (লাইভ ক্লাস, রেকর্ডেড ভিডিও, PDF শিট ও সাপ্তাহিক মডেল টেস্ট)—যেকোনো মাধ্যমে
+          ভর্তি হতে নিচের নিবন্ধন ফর্মটি পূরণ করুন।
         </p>
 
         <div className="mt-10 flex flex-col gap-6">
@@ -198,16 +335,32 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
           </div>
 
           <div className="flex items-center gap-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] border border-emerald-400/30 bg-[#18181B] text-emerald-400">
+              <Video className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-[#F4F4F5]">
+                Online Course (সারা দেশ)
+              </div>
+              <div className="text-sm text-[#F4F4F5]/60">
+                লাইভ ক্লাস · রেকর্ডেড ভিডিও · PDF শিট · bKash / Nagad পেমেন্ট
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] border border-[#F4F4F5]/12 bg-[#18181B] text-[#F59E0B]">
               <Phone className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <div className="text-sm font-bold text-[#F4F4F5]">সরাসরি যোগাযোগ</div>
+              <div className="text-sm font-bold text-[#F4F4F5]">
+                সরাসরি যোগাযোগ / bKash &amp; Nagad
+              </div>
               <a
-                href="tel:01571236697"
+                href={`tel:${ONLINE_PAYMENT_NUMBER}`}
                 className="font-mono text-sm text-[#F59E0B] tabular-nums hover:underline"
               >
-                01571236697
+                {ONLINE_PAYMENT_NUMBER}
               </a>
             </div>
           </div>
@@ -255,6 +408,22 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
               </div>
               <div>
                 <dt className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#F4F4F5]/55">
+                  ক্লাসের মাধ্যম
+                </dt>
+                <dd
+                  className={`mt-1 text-sm font-semibold ${
+                    submission.studyMode === 'Online Course'
+                      ? 'text-emerald-300'
+                      : 'text-[#F4F4F5]'
+                  }`}
+                >
+                  {submission.studyMode === 'Online Course'
+                    ? 'Online Course (Live + Recorded)'
+                    : 'অফলাইন ক্যাম্পাস ব্যাচ'}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#F4F4F5]/55">
                   শ্রেণি / ব্যাচ
                 </dt>
                 <dd className="mt-1 text-sm font-semibold text-[#F59E0B]">
@@ -279,6 +448,14 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
               </div>
               <div>
                 <dt className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#F4F4F5]/55">
+                  শিক্ষা প্রতিষ্ঠান
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-[#F4F4F5]">
+                  {submission.institution}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#F4F4F5]/55">
                   শিক্ষার্থীর মোবাইল নম্বর
                 </dt>
                 <dd className="mt-1 font-mono text-sm font-semibold text-[#F4F4F5] tabular-nums">
@@ -293,14 +470,35 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
                   {submission.guardianMobile}
                 </dd>
               </div>
-              <div className="sm:col-span-2">
-                <dt className="font-mono text-[0.65rem] uppercase tracking-[0.12em] text-[#F4F4F5]/55">
-                  শিক্ষা প্রতিষ্ঠান
-                </dt>
-                <dd className="mt-1 text-sm font-semibold text-[#F4F4F5]">
-                  {submission.institution}
-                </dd>
-              </div>
+
+              {submission.studyMode === 'Online Course' && (
+                <div className="rounded-[4px] border border-emerald-400/25 bg-[#111113] p-4 sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.12em] text-emerald-300">
+                      bKash / Nagad পেমেন্ট তথ্য
+                    </span>
+                    <span className="font-mono text-xs font-bold text-[#F59E0B] tabular-nums">
+                      Send Money: {ONLINE_PAYMENT_NUMBER}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#F4F4F5]/80">
+                    <span>
+                      মাধ্যম:{' '}
+                      <strong className="text-[#F4F4F5]">
+                        {paymentMethodLabel(submission.paymentMethod)}
+                      </strong>
+                    </span>
+                    {submission.transactionId && (
+                      <span>
+                        TrxID:{' '}
+                        <strong className="font-mono text-[#F59E0B]">
+                          {submission.transactionId}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </dl>
 
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -330,6 +528,43 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
               <p className="mt-1 text-sm text-[#F4F4F5]/60">
                 সঠিক তথ্য দিয়ে ঘরগুলো পূরণ করুন (বাংলাদেশি ১১ ডিজিটের মোবাইল নম্বর)।
               </p>
+            </div>
+
+            {/* Study Mode Segmented Control: Offline Campus vs Online Course */}
+            <div className="mb-6">
+              <span className="mb-2 block text-sm font-semibold text-[#F4F4F5]">
+                ক্লাসের মাধ্যম *
+              </span>
+              <div
+                role="group"
+                aria-label="ক্লাসের মাধ্যম নির্বাচন করুন"
+                className="grid grid-cols-1 gap-2 rounded-[4px] border border-[#F4F4F5]/12 bg-[#111113] p-1.5 sm:grid-cols-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleStudyModeSwitch('Offline Campus')}
+                  aria-pressed={studyMode === 'Offline Campus'}
+                  className={`min-h-[42px] rounded-[2px] px-3 py-2 font-mono text-xs font-bold transition-colors cursor-pointer ${
+                    studyMode === 'Offline Campus'
+                      ? 'bg-[#F59E0B] text-[#111113]'
+                      : 'text-[#F4F4F5]/75 hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  অফলাইন ক্যাম্পাস ব্যাচ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStudyModeSwitch('Online Course')}
+                  aria-pressed={studyMode === 'Online Course'}
+                  className={`min-h-[42px] rounded-[2px] px-3 py-2 font-mono text-xs font-bold transition-colors cursor-pointer ${
+                    studyMode === 'Online Course'
+                      ? 'bg-emerald-400 text-[#111113]'
+                      : 'text-[#F4F4F5]/75 hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  Online Course (Live + Recorded)
+                </button>
+              </div>
             </div>
 
             <div className="mb-6">
@@ -434,11 +669,41 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
                   }`}
                 >
                   <option value="">সময় নির্বাচন করুন</option>
-                  {BATCH_TIME_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
+                  {studyMode === 'Online Course' ? (
+                    <>
+                      <optgroup label="অনলাইন ব্যাচ সময়সূচি">
+                        {ONLINE_BATCH_TIME_OPTIONS.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="অফলাইন ক্যাম্পাস সময়সূচি">
+                        {OFFLINE_BATCH_TIME_OPTIONS.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    <>
+                      <optgroup label="অফলাইন ক্যাম্পাস সময়সূচি">
+                        {OFFLINE_BATCH_TIME_OPTIONS.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="অনলাইন ব্যাচ সময়সূচি">
+                        {ONLINE_BATCH_TIME_OPTIONS.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  )}
                 </select>
                 {errors.batchTime && (
                   <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-400">
@@ -449,47 +714,126 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
               </div>
             </div>
 
-            {/* Course Option Segmented Control */}
-            <div className="mb-6">
-              <span className="mb-2 block text-sm font-semibold text-[#F4F4F5]">
-                কোর্স অপশন *
-              </span>
-              <div
-                role="group"
-                aria-label="কোর্স অপশন নির্বাচন করুন"
-                className="grid grid-cols-3 gap-2 rounded-[4px] border border-[#F4F4F5]/12 bg-[#111113] p-1.5"
-              >
-                {COURSE_OPTIONS.map((option) => {
-                  const isActive = courseOption === option;
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => {
-                        setCourseOption(option);
-                        if (errors.courseOption) {
-                          setErrors((prev) => ({ ...prev, courseOption: undefined }));
-                        }
-                      }}
-                      aria-pressed={isActive}
-                      className={`min-h-[40px] rounded-[2px] px-3 py-2 font-mono text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                        isActive
-                          ? 'bg-[#F59E0B] text-[#111113]'
-                          : 'text-[#F4F4F5]/75 hover:text-[#F4F4F5]'
-                      }`}
+            {/* Online Course Features & bKash/Nagad Payment Steps Panel */}
+            {studyMode === 'Online Course' && (
+              <div className="mb-6 space-y-4 rounded-[6px] border border-emerald-400/30 bg-[#111113] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4F4F5]/12 pb-3">
+                  <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.08em] text-emerald-300">
+                    <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Online Course ও bKash / Nagad পেমেন্ট নির্দেশিকা</span>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#F59E0B]">
+                    লাইভ + রেকর্ডেড + PDF শিট + সাপ্তাহিক টেস্ট
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[#F59E0B]/30 bg-[#18181B] px-3.5 py-2.5">
+                  <div className="text-xs text-[#F4F4F5]/85">
+                    <span className="font-semibold text-[#F4F4F5]">
+                      bKash / Nagad Personal (Send Money):
+                    </span>{' '}
+                    <span className="font-mono font-bold text-[#F59E0B] tabular-nums">
+                      {ONLINE_PAYMENT_NUMBER}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyPaymentNumber}
+                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#F4F4F5]/15 bg-[#111113] px-2.5 py-1 font-mono text-[11px] font-bold text-[#F4F4F5] transition-colors hover:border-[#F59E0B] hover:text-[#F59E0B] cursor-pointer"
+                  >
+                    {copiedPaymentNumber ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                        <span>কপি হয়েছে</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" aria-hidden="true" />
+                        <span>নম্বর কপি করুন</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <ol className="space-y-1.5 text-xs leading-relaxed text-[#F4F4F5]/75">
+                  <li>
+                    ১. <strong className="text-[#F4F4F5]">Send Money:</strong> উপরের{' '}
+                    <span className="font-mono text-[#F59E0B]">{ONLINE_PAYMENT_NUMBER}</span>{' '}
+                    নম্বরে মাসিক কোর্স ফি পাঠান (রেফারেন্সে আপনার নাম লিখুন)।
+                  </li>
+                  <li>
+                    ২. <strong className="text-[#F4F4F5]">TrxID দিন:</strong> পেমেন্ট সম্পন্ন করে
+                    নিচে মাধ্যম নির্বাচন করে Transaction ID দিন অথবা{' '}
+                    <strong className="text-[#F4F4F5]">পরে পেমেন্ট</strong> বেছে নিন।
+                  </li>
+                </ol>
+
+                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="payment-method-select"
+                      className="mb-1.5 block text-xs font-semibold text-[#F4F4F5]"
                     >
-                      {option === 'Combo' ? 'Combo (Both)' : option}
-                    </button>
-                  );
-                })}
+                      পেমেন্ট মাধ্যম
+                    </label>
+                    <select
+                      id="payment-method-select"
+                      value={paymentMethod}
+                      onChange={(e) => {
+                        setPaymentMethod(e.target.value as OnlinePaymentMethod);
+                        setErrors((prev) => ({ ...prev, transactionId: undefined }));
+                      }}
+                      className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#18181B] px-3 py-2.5 text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                    >
+                      {ONLINE_PAYMENT_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {m === 'bKash'
+                            ? 'bKash (Send Money)'
+                            : m === 'Nagad'
+                              ? 'Nagad (Send Money)'
+                              : 'পরে যোগাযোগের পর পেমেন্ট করবো'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {paymentMethod !== 'Pay Later' && (
+                    <div>
+                      <label
+                        htmlFor="payment-trx-id"
+                        className="mb-1.5 block text-xs font-semibold text-[#F4F4F5]"
+                      >
+                        Transaction ID (TrxID — ঐচ্ছিক)
+                      </label>
+                      <input
+                        id="payment-trx-id"
+                        type="text"
+                        value={transactionId}
+                        onChange={(e) => {
+                          setTransactionId(e.target.value);
+                          if (errors.transactionId) {
+                            setErrors((prev) => ({ ...prev, transactionId: undefined }));
+                          }
+                        }}
+                        placeholder="যেমন: BKA8X92P10"
+                        className={`w-full rounded-[4px] border bg-[#18181B] px-3 py-2.5 font-mono text-xs text-[#F4F4F5] placeholder:text-[#F4F4F5]/35 focus:outline-none ${
+                          errors.transactionId
+                            ? 'border-red-500 focus:border-red-400'
+                            : 'border-[#F4F4F5]/15 focus:border-[#F59E0B]'
+                        }`}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {errors.transactionId && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-red-400">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{errors.transactionId}</span>
+                  </p>
+                )}
               </div>
-              {errors.courseOption && (
-                <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-400">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{errors.courseOption}</span>
-                </p>
-              )}
-            </div>
+            )}
 
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -600,11 +944,26 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
               )}
             </div>
 
+            {submitError && (
+              <p
+                role="alert"
+                className="mb-4 flex items-center gap-2 rounded-[4px] border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-400"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{submitError}</span>
+              </p>
+            )}
+
             <button
               type="submit"
-              className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-[2px] bg-[#F59E0B] px-6 py-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-[#111113] transition-opacity hover:opacity-90 cursor-pointer"
+              disabled={isSubmitting}
+              className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-[2px] bg-[#F59E0B] px-6 py-4 font-mono text-xs font-bold uppercase tracking-[0.1em] text-[#111113] transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
             >
-              আবেদন জমা দিন
+              {isSubmitting
+                ? 'আবেদন জমা হচ্ছে...'
+                : studyMode === 'Online Course'
+                  ? 'Online Course আবেদন জমা দিন'
+                  : 'আবেদন জমা দিন'}
             </button>
           </form>
         )}
@@ -612,3 +971,4 @@ export default function AdmissionForm({ preselectedBatch }: AdmissionFormProps) 
     </section>
   );
 }
+

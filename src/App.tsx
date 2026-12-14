@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import NoticeBoard from './components/NoticeBoard';
@@ -17,20 +17,103 @@ import AdmissionForm from './components/AdmissionForm';
 import StudentPortal from './components/StudentPortal';
 import Footer from './components/Footer';
 import FloatingContact from './components/FloatingContact';
+import LiveChatWidget from './components/LiveChatWidget';
 import ScheduleModal, { type ScheduleTab } from './components/ScheduleModal';
-import type { ResourceCategory } from './data/resourcesData';
-import type { BatchOption } from './types/admission';
+import AdminPanelModal from './components/AdminPanelModal';
+import { DEFAULT_TUITION_FEES } from './data/feesData';
+import { DEFAULT_NOTICES } from './data/noticesData';
+import { LECTURE_RESOURCES, type ResourceCategory } from './data/resourcesData';
+import { MODEL_TESTS } from './data/scheduleData';
+import type { StudentProfile } from './data/studentPortalData';
+import type { BatchOption, StudyModeOption } from './types/admission';
+import type { PublicSiteData } from './types/coaching';
+import {
+  isValidNeonTheme,
+  NEON_THEME_STORAGE_KEY,
+  type NeonThemeId,
+} from './types/theme';
+
+function getInitialNeonTheme(): NeonThemeId {
+  if (typeof window === 'undefined') return 'amber';
+  try {
+    const saved = window.localStorage.getItem(NEON_THEME_STORAGE_KEY);
+    return isValidNeonTheme(saved) ? saved : 'amber';
+  } catch {
+    return 'amber';
+  }
+}
 
 export default function App() {
+  const [neonTheme, setNeonTheme] = useState<NeonThemeId>(getInitialNeonTheme);
   const [preselectedBatch, setPreselectedBatch] = useState<BatchOption | ''>('');
+  const [preselectedStudyMode, setPreselectedStudyMode] =
+    useState<StudyModeOption>('Offline Campus');
+  const [selectionNonce, setSelectionNonce] = useState(0);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleTab, setScheduleTab] = useState<ScheduleTab>('routine');
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [activeStudent, setActiveStudent] = useState<StudentProfile | null>(null);
+  const [studentToken, setStudentToken] = useState<string | null>(null);
   const [resourceFocusRequest, setResourceFocusRequest] =
     useState<ResourceFocusRequest | null>(null);
+  const [siteData, setSiteData] = useState<PublicSiteData>({
+    notices: DEFAULT_NOTICES,
+    modelTests: MODEL_TESTS,
+    resources: LECTURE_RESOURCES,
+    tuitionFees: DEFAULT_TUITION_FEES,
+    watermarkSettings: {
+      customText: 'SPECIAL ENGLISH COACHING CENTRE',
+      opacity: 0.11,
+    },
+  });
 
-  const scrollToAdmission = (batch?: BatchOption) => {
+  useEffect(() => {
+    let active = true;
+    fetch('/api/site-data')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: PublicSiteData | null) => {
+        if (!active || !data) return;
+        setSiteData({
+          notices: Array.isArray(data.notices) ? data.notices : DEFAULT_NOTICES,
+          modelTests: Array.isArray(data.modelTests)
+            ? data.modelTests
+            : MODEL_TESTS,
+          resources: Array.isArray(data.resources)
+            ? data.resources
+            : LECTURE_RESOURCES,
+          tuitionFees: Array.isArray(data.tuitionFees)
+            ? data.tuitionFees
+            : DEFAULT_TUITION_FEES,
+          watermarkSettings: data.watermarkSettings ?? {
+            customText: 'SPECIAL ENGLISH COACHING CENTRE',
+            opacity: 0.11,
+          },
+        });
+      })
+      .catch(() => {
+        // Keep seeded defaults when offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-accent-theme', neonTheme);
+    try {
+      window.localStorage.setItem(NEON_THEME_STORAGE_KEY, neonTheme);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }, [neonTheme]);
+
+  const scrollToAdmission = (batch?: BatchOption, studyMode?: StudyModeOption) => {
     if (batch) {
       setPreselectedBatch(batch);
+    }
+    if (studyMode) {
+      setPreselectedStudyMode(studyMode);
+      setSelectionNonce((prev) => prev + 1);
     }
     const admissionEl = document.getElementById('admission');
     if (admissionEl) {
@@ -66,10 +149,34 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-[#111113] text-[#F4F4F5]">
+    <div className="relative flex min-h-screen flex-col justify-between bg-[#111113] text-[#F4F4F5]">
+      {/* Fixed Ambient Neon Atmospheric Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <div
+          className="absolute -top-36 left-1/2 h-[420px] w-[780px] -translate-x-1/2 rounded-full blur-[120px] transition-colors duration-500"
+          style={{
+            background:
+              'radial-gradient(circle, var(--neon-hero-wash) 0%, transparent 72%)',
+          }}
+        />
+        <div
+          className="absolute -bottom-44 right-[-10%] h-[420px] w-[540px] rounded-full blur-[130px] transition-colors duration-500"
+          style={{
+            background:
+              'radial-gradient(circle, var(--neon-secondary-wash) 0%, transparent 72%)',
+          }}
+        />
+      </div>
+
+      <div className="relative z-10 flex min-h-screen flex-col justify-between">
       <Navbar
         onEnrollClick={() => scrollToAdmission()}
         onPortalClick={scrollToPortal}
+        neonTheme={neonTheme}
+        onChangeNeonTheme={setNeonTheme}
       />
 
       <div className="motion-fade-in relative mx-auto mt-6 w-[calc(100%-2rem)] max-w-[1336px] overflow-hidden rounded-[8px] border border-[#F4F4F5]/12 bg-gradient-to-b from-[#18181B] to-[#111113] px-4 py-7 text-center shadow-lg sm:mt-8 sm:w-[calc(100%-4rem)] sm:px-8 sm:py-8">
@@ -78,25 +185,45 @@ export default function App() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          <div className="motion-glow absolute -top-16 left-1/2 h-56 w-[420px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.18)_0%,rgba(4,54,40,0.22)_48%,transparent_75%)] blur-2xl" />
+          <div
+            className="motion-glow absolute -top-16 left-1/2 h-56 w-[420px] -translate-x-1/2 rounded-full blur-2xl transition-colors duration-500"
+            style={{
+              background:
+                'radial-gradient(circle, var(--neon-hero-wash) 0%, var(--neon-secondary-wash) 48%, transparent 75%)',
+            }}
+          />
           {[
-            { top: '14%', left: '8%', size: 'h-1.5 w-1.5', color: 'bg-[#F59E0B] shadow-[0_0_12px_3px_rgba(245,158,11,0.75)]', cls: 'motion-particle-a', delay: '0s' },
-            { top: '72%', left: '13%', size: 'h-1 w-1', color: 'bg-[#FDE68A] shadow-[0_0_10px_2px_rgba(253,230,138,0.75)]', cls: 'motion-particle-b', delay: '0.8s' },
-            { top: '26%', left: '22%', size: 'h-1 w-1', color: 'bg-[#34D399] shadow-[0_0_10px_2px_rgba(52,211,153,0.7)]', cls: 'motion-particle-a', delay: '1.6s' },
-            { top: '80%', left: '29%', size: 'h-1.5 w-1.5', color: 'bg-[#F59E0B] shadow-[0_0_12px_3px_rgba(245,158,11,0.7)]', cls: 'motion-particle-b', delay: '0.4s' },
-            { top: '16%', left: '38%', size: 'h-1 w-1', color: 'bg-[#FDE68A] shadow-[0_0_9px_2px_rgba(253,230,138,0.7)]', cls: 'motion-particle-a', delay: '2.1s' },
-            { top: '12%', left: '58%', size: 'h-1.5 w-1.5', color: 'bg-[#F59E0B] shadow-[0_0_12px_3px_rgba(245,158,11,0.75)]', cls: 'motion-particle-b', delay: '1.1s' },
-            { top: '78%', left: '66%', size: 'h-1 w-1', color: 'bg-[#34D399] shadow-[0_0_10px_2px_rgba(52,211,153,0.65)]', cls: 'motion-particle-a', delay: '0.6s' },
-            { top: '22%', left: '76%', size: 'h-1.5 w-1.5', color: 'bg-[#FDE68A] shadow-[0_0_12px_3px_rgba(253,230,138,0.75)]', cls: 'motion-particle-b', delay: '1.9s' },
-            { top: '68%', left: '84%', size: 'h-1 w-1', color: 'bg-[#F59E0B] shadow-[0_0_10px_2px_rgba(245,158,11,0.75)]', cls: 'motion-particle-a', delay: '0.3s' },
-            { top: '34%', left: '92%', size: 'h-1.5 w-1.5', color: 'bg-[#F59E0B] shadow-[0_0_12px_3px_rgba(245,158,11,0.7)]', cls: 'motion-particle-b', delay: '2.4s' },
-            { top: '52%', left: '5%', size: 'h-1 w-1', color: 'bg-[#F59E0B] shadow-[0_0_10px_2px_rgba(245,158,11,0.7)]', cls: 'motion-particle-b', delay: '1.4s' },
-            { top: '48%', left: '95%', size: 'h-1 w-1', color: 'bg-[#34D399] shadow-[0_0_10px_2px_rgba(52,211,153,0.65)]', cls: 'motion-particle-a', delay: '2.7s' },
+            { top: '14%', left: '8%', size: 'h-1.5 w-1.5', tone: 'primary', cls: 'motion-particle-a', delay: '0s' },
+            { top: '72%', left: '13%', size: 'h-1 w-1', tone: 'soft', cls: 'motion-particle-b', delay: '0.8s' },
+            { top: '26%', left: '22%', size: 'h-1 w-1', tone: 'emerald', cls: 'motion-particle-a', delay: '1.6s' },
+            { top: '80%', left: '29%', size: 'h-1.5 w-1.5', tone: 'primary', cls: 'motion-particle-b', delay: '0.4s' },
+            { top: '16%', left: '38%', size: 'h-1 w-1', tone: 'soft', cls: 'motion-particle-a', delay: '2.1s' },
+            { top: '12%', left: '58%', size: 'h-1.5 w-1.5', tone: 'primary', cls: 'motion-particle-b', delay: '1.1s' },
+            { top: '78%', left: '66%', size: 'h-1 w-1', tone: 'emerald', cls: 'motion-particle-a', delay: '0.6s' },
+            { top: '22%', left: '76%', size: 'h-1.5 w-1.5', tone: 'soft', cls: 'motion-particle-b', delay: '1.9s' },
+            { top: '68%', left: '84%', size: 'h-1 w-1', tone: 'primary', cls: 'motion-particle-a', delay: '0.3s' },
+            { top: '34%', left: '92%', size: 'h-1.5 w-1.5', tone: 'primary', cls: 'motion-particle-b', delay: '2.4s' },
+            { top: '52%', left: '5%', size: 'h-1 w-1', tone: 'primary', cls: 'motion-particle-b', delay: '1.4s' },
+            { top: '48%', left: '95%', size: 'h-1 w-1', tone: 'emerald', cls: 'motion-particle-a', delay: '2.7s' },
           ].map((p, idx) => (
             <span
               key={idx}
-              style={{ top: p.top, left: p.left, animationDelay: p.delay }}
-              className={`absolute rounded-full ${p.size} ${p.color} ${p.cls}`}
+              style={{
+                top: p.top,
+                left: p.left,
+                animationDelay: p.delay,
+                backgroundColor:
+                  p.tone === 'emerald'
+                    ? '#34D399'
+                    : p.tone === 'soft'
+                      ? 'var(--neon-accent-soft)'
+                      : 'var(--neon-accent)',
+                boxShadow:
+                  p.tone === 'emerald'
+                    ? '0 0 10px 2px rgba(52, 211, 153, 0.7)'
+                    : '0 0 12px 3px rgba(var(--neon-rgb), 0.72)',
+              }}
+              className={`absolute rounded-full ${p.size} ${p.cls}`}
             />
           ))}
         </div>
@@ -127,7 +254,7 @@ export default function App() {
                         cy="20"
                         r="17"
                         fill="none"
-                        stroke="#F59E0B"
+                        stroke="var(--neon-accent)"
                         strokeWidth="2"
                         strokeDasharray="16 6 8 6"
                         strokeLinecap="round"
@@ -178,7 +305,7 @@ export default function App() {
                   cy="66"
                   r="63"
                   fill="none"
-                  stroke="#F59E0B"
+                  stroke="var(--neon-accent)"
                   strokeOpacity="0.45"
                   strokeWidth="1.5"
                   strokeDasharray="18 10 6 10"
@@ -220,12 +347,18 @@ export default function App() {
 
       <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-16 px-4 pt-6 pb-12 sm:gap-24 sm:px-8 sm:pt-8 sm:pb-16">
         <Hero onApplyOnlineClick={() => scrollToAdmission()} />
-        <NoticeBoard onOpenSchedule={openScheduleModal} />
-        <Courses
-          onSelectCourse={(batch) => scrollToAdmission(batch)}
+        <NoticeBoard
+          notices={siteData.notices}
           onOpenSchedule={openScheduleModal}
         />
-        <TuitionFees onInquiryClick={(batch) => scrollToAdmission(batch)} />
+        <Courses
+          onSelectCourse={(batch, studyMode) => scrollToAdmission(batch, studyMode)}
+          onOpenSchedule={openScheduleModal}
+        />
+        <TuitionFees
+          feeTiers={siteData.tuitionFees}
+          onInquiryClick={(batch) => scrollToAdmission(batch)}
+        />
         <Features />
         <AchievementBanner />
         <Testimonials />
@@ -234,20 +367,50 @@ export default function App() {
           onEnrollClick={() => scrollToAdmission()}
           onOpenRecommendedSheet={scrollToResources}
         />
-        <ResourceLibrary focusedRequest={resourceFocusRequest} />
+        <ResourceLibrary
+          resources={siteData.resources}
+          focusedRequest={resourceFocusRequest}
+          activeStudent={activeStudent}
+          studentToken={studentToken}
+          onStudentSessionChange={(student, token) => {
+            setActiveStudent(student);
+            setStudentToken(token);
+          }}
+        />
         <FaqSection onEnrollClick={() => scrollToAdmission()} />
-        <AdmissionForm preselectedBatch={preselectedBatch} />
-        <StudentPortal />
+        <AdmissionForm
+          preselectedBatch={preselectedBatch}
+          preselectedStudyMode={preselectedStudyMode}
+          selectionNonce={selectionNonce}
+        />
+        <StudentPortal
+          activeStudent={activeStudent}
+          onStudentSessionChange={(student, token) => {
+            setActiveStudent(student);
+            setStudentToken(token);
+          }}
+        />
       </main>
 
-      <Footer />
+      <Footer onAdminClick={() => setAdminOpen(true)} />
+      <LiveChatWidget
+        onGoToAdmission={() => scrollToAdmission()}
+        onOpenRoutine={() => openScheduleModal('routine')}
+      />
       <FloatingContact />
       <ScheduleModal
         isOpen={scheduleOpen}
         initialTab={scheduleTab}
+        modelTests={siteData.modelTests}
         onClose={() => setScheduleOpen(false)}
         onEnrollFromSchedule={(batch) => scrollToAdmission(batch)}
       />
+      <AdminPanelModal
+        isOpen={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        onSiteDataChange={(next) => setSiteData(next)}
+      />
+      </div>
     </div>
   );
 }

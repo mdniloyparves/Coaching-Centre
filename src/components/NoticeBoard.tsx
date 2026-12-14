@@ -12,71 +12,16 @@ import {
   Download,
 } from 'lucide-react';
 import type { ScheduleTab } from './ScheduleModal';
+import { DEFAULT_NOTICES } from '../data/noticesData';
+import type { NoticeItem } from '../types/coaching';
 import { downloadSchedulePdf } from '../utils/generateSchedulePdf';
 
 interface NoticeBoardProps {
   onOpenSchedule: (tab: ScheduleTab) => void;
+  notices?: NoticeItem[];
 }
 
 type NoticeCategory = 'all' | 'urgent' | 'exam' | 'holiday';
-
-interface NoticeItem {
-  id: string;
-  category: Exclude<NoticeCategory, 'all'>;
-  categoryLabel: string;
-  date: string;
-  audience: string;
-  title: string;
-  summary: string;
-  schedule: string;
-}
-
-const NOTICES: NoticeItem[] = [
-  {
-    id: 'january-batch-intake',
-    category: 'urgent',
-    categoryLabel: 'জরুরি আপডেট',
-    date: '১৩ ডিসেম্বর ২০২৬',
-    audience: 'সকল ব্যাচ (৬ষ্ঠ – HSC)',
-    title: '১লা জানুয়ারী ২০২৭ থেকে নতুন ব্যাচের ক্লাস শুরু — আসন সংরক্ষণ চলছে',
-    summary:
-      'প্রতি ব্যাচে সর্বোচ্চ ২০ জন শিক্ষার্থী নেওয়া হবে। নির্ধারিত আসন পূর্ণ হওয়ার আগেই আগামী ২৫ ডিসেম্বরের মধ্যে অনলাইন ফর্ম বা সরাসরি অফিসে ভর্তি সম্পন্ন করার জন্য অনুরোধ করা হচ্ছে।',
-    schedule: 'অফিস সময়: সকাল ৯:০০ – সন্ধ্যা ৭:০০',
-  },
-  {
-    id: 'hsc-ict-english-exam',
-    category: 'exam',
-    categoryLabel: 'পরীক্ষার রুটিন',
-    date: '১২ ডিসেম্বর ২০২৬',
-    audience: 'HSC 1st & 2nd Year',
-    title: 'HSC ICT (অধ্যায় ৩ ও ৪) ও English 1st Paper সাপ্তাহিক মডেল টেস্ট সূচি',
-    summary:
-      'বোর্ড পরীক্ষার অনুরূপ সৃজনশীল ও বহুনির্বাচনি প্রশ্নপত্রে সাপ্তাহিক মডেল টেস্ট অনুষ্ঠিত হবে। পরীক্ষার পর স্পেশাল সমাধান শিট প্রদান করা হবে।',
-    schedule: 'শুক্রবার · সকাল ৯:০০ টা – ১০:৩০ টা',
-  },
-  {
-    id: 'victory-day-holiday',
-    category: 'holiday',
-    categoryLabel: 'ছুটির বিজ্ঞপ্তি',
-    date: '১১ ডিসেম্বর ২০২৬',
-    audience: 'স্কুল ও কলেজ সকল ব্যাচ',
-    title: 'মহান বিজয় দিবস (১৬ ডিসেম্বর) উপলক্ষে ক্লাস ছুটির নোটিশ',
-    summary:
-      'আগামী ১৬ ডিসেম্বর সরকারি ছুটি উপলক্ষে নিয়মিত একাডেমিক ক্লাসসমূহ বন্ধ থাকবে। ১৭ ডিসেম্বর থেকে পূর্বনির্ধারিত সময় অনুযায়ী সকল ব্যাচের ক্লাস যথারীতি চলবে।',
-    schedule: 'পুনরায় ক্লাস শুরু: ১৭ ডিসেম্বর ২০২৬',
-  },
-  {
-    id: 'school-math-english-test',
-    category: 'exam',
-    categoryLabel: 'পরীক্ষার রুটিন',
-    date: '১০ ডিসেম্বর ২০২৬',
-    audience: 'Class 6 to Class 10',
-    title: '৬ষ্ঠ থেকে ১০ম শ্রেণির ইংরেজি Grammar ও গণিত বেসিক মূল্যায়ন পরীক্ষা',
-    summary:
-      'দুর্বল শিক্ষার্থীদের চিহ্নিত করে বিশেষ কেয়ার দেওয়ার লক্ষ্যে অধ্যায়ভিত্তিক রিভিশন টেস্ট নেওয়া হবে। ফলাফল অভিভাবকদের মোবাইল নম্বরে জানানো হবে।',
-    schedule: '২০ ডিসেম্বর ২০২৬ · বিকেল ৩:৩০ টা',
-  },
-];
 
 const FILTER_TABS: { key: NoticeCategory; label: string }[] = [
   { key: 'all', label: 'সকল নোটিশ' },
@@ -85,12 +30,28 @@ const FILTER_TABS: { key: NoticeCategory; label: string }[] = [
   { key: 'holiday', label: 'ছুটির বিজ্ঞপ্তি' },
 ];
 
-export default function NoticeBoard({ onOpenSchedule }: NoticeBoardProps) {
+export default function NoticeBoard({
+  onOpenSchedule,
+  notices = DEFAULT_NOTICES,
+}: NoticeBoardProps) {
   const [activeFilter, setActiveFilter] = useState<NoticeCategory>('all');
   const [tickerIndex, setTickerIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [selectedNoticeId, setSelectedNoticeId] = useState<string>(NOTICES[0].id);
+  const [selectedNoticeId, setSelectedNoticeId] = useState<string>(
+    notices[0]?.id ?? ''
+  );
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const safeNotices = notices.length > 0 ? notices : DEFAULT_NOTICES;
+
+  useEffect(() => {
+    if (tickerIndex >= safeNotices.length) {
+      setTickerIndex(0);
+    }
+    if (!safeNotices.some((n) => n.id === selectedNoticeId)) {
+      setSelectedNoticeId(safeNotices[0]?.id ?? '');
+    }
+  }, [safeNotices, selectedNoticeId, tickerIndex]);
 
   const handleDirectPdf = async () => {
     try {
@@ -102,7 +63,7 @@ export default function NoticeBoard({ onOpenSchedule }: NoticeBoardProps) {
   };
 
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || safeNotices.length <= 1) {
       return;
     }
 
@@ -112,30 +73,32 @@ export default function NoticeBoard({ onOpenSchedule }: NoticeBoardProps) {
     }
 
     const timer = window.setInterval(() => {
-      setTickerIndex((prev) => (prev + 1) % NOTICES.length);
+      setTickerIndex((prev) => (prev + 1) % safeNotices.length);
     }, 4500);
 
     return () => window.clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, safeNotices.length]);
 
-  const currentTickerNotice = NOTICES[tickerIndex];
+  const currentTickerNotice = safeNotices[tickerIndex % safeNotices.length];
 
   const filteredNotices =
     activeFilter === 'all'
-      ? NOTICES
-      : NOTICES.filter((item) => item.category === activeFilter);
+      ? safeNotices
+      : safeNotices.filter((item) => item.category === activeFilter);
 
   const handlePrevTicker = () => {
-    setTickerIndex((prev) => (prev - 1 + NOTICES.length) % NOTICES.length);
+    setTickerIndex((prev) => (prev - 1 + safeNotices.length) % safeNotices.length);
   };
 
   const handleNextTicker = () => {
-    setTickerIndex((prev) => (prev + 1) % NOTICES.length);
+    setTickerIndex((prev) => (prev + 1) % safeNotices.length);
   };
 
   const handleSelectTickerNotice = () => {
     setActiveFilter('all');
-    setSelectedNoticeId(currentTickerNotice.id);
+    if (currentTickerNotice) {
+      setSelectedNoticeId(currentTickerNotice.id);
+    }
   };
 
   return (
@@ -169,7 +132,7 @@ export default function NoticeBoard({ onOpenSchedule }: NoticeBoardProps) {
           {/* Ticker Controls */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#F4F4F5]/10 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
             <span className="font-mono text-xs text-[#F4F4F5]/55 tabular-nums">
-              {tickerIndex + 1} / {NOTICES.length}
+              {tickerIndex + 1} / {safeNotices.length}
             </span>
             <div className="flex items-center gap-1">
               <button

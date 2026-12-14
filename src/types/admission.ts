@@ -8,12 +8,39 @@ export const BATCH_OPTIONS = [
   'HSC 2nd Year',
 ] as const;
 
+export const ADMISSION_BATCH_OPTIONS = [
+  'HSC 1st Year',
+  'HSC 2nd Year',
+] as const;
+
+export type AdmissionBatchOption = (typeof ADMISSION_BATCH_OPTIONS)[number];
+
 export type BatchOption = (typeof BATCH_OPTIONS)[number];
 
-export const BATCH_TIME_OPTIONS = [
+export const STUDY_MODE_OPTIONS = ['Offline Campus', 'Online Course'] as const;
+
+export type StudyModeOption = (typeof STUDY_MODE_OPTIONS)[number];
+
+export const ONLINE_PAYMENT_METHODS = ['bKash', 'Nagad', 'Pay Later'] as const;
+
+export type OnlinePaymentMethod = (typeof ONLINE_PAYMENT_METHODS)[number];
+
+export const ONLINE_PAYMENT_NUMBER = '01571236697';
+
+export const OFFLINE_BATCH_TIME_OPTIONS = [
   'সকালের ব্যাচ (সকাল ৭:৩০ – ৯:৩০)',
   'বিকেলের ব্যাচ (বিকাল ৩:৩০ – ৫:৩০)',
   'সন্ধ্যার ব্যাচ (সন্ধ্যা ৬:০০ – ৮:০০)',
+] as const;
+
+export const ONLINE_BATCH_TIME_OPTIONS = [
+  'অনলাইন লাইভ + রেকর্ডেড ব্যাচ (সন্ধ্যা ৭:৩০ – ৯:০০)',
+  'সুবিধামতো রেকর্ডেড + সাপ্তাহিক লাইভ সলভ ক্লাস',
+] as const;
+
+export const BATCH_TIME_OPTIONS = [
+  ...OFFLINE_BATCH_TIME_OPTIONS,
+  ...ONLINE_BATCH_TIME_OPTIONS,
 ] as const;
 
 export type BatchTimeOption = (typeof BATCH_TIME_OPTIONS)[number];
@@ -26,6 +53,9 @@ export interface AdmissionSubmission {
   referenceId: string;
   studentName: string;
   batch: BatchOption;
+  studyMode?: StudyModeOption;
+  paymentMethod?: OnlinePaymentMethod;
+  transactionId?: string;
   mobile: string;
   guardianMobile: string;
   batchTime: BatchTimeOption;
@@ -33,3 +63,4 @@ export interface AdmissionSubmission {
   institution: string;
   submittedAt: string;
 }
+

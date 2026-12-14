@@ -12,6 +12,7 @@ import {
   CLASS_ROUTINES,
   MODEL_TESTS,
   SCHEDULE_BATCH_FILTERS,
+  type ModelTestItem,
   type ScheduleBatchFilter,
 } from '../data/scheduleData';
 import { downloadSchedulePdf } from '../utils/generateSchedulePdf';
@@ -24,6 +25,7 @@ interface ScheduleModalProps {
   initialTab?: ScheduleTab;
   onClose: () => void;
   onEnrollFromSchedule: (batch: BatchOption) => void;
+  modelTests?: ModelTestItem[];
 }
 
 export default function ScheduleModal({
@@ -31,6 +33,7 @@ export default function ScheduleModal({
   initialTab = 'routine',
   onClose,
   onEnrollFromSchedule,
+  modelTests = MODEL_TESTS,
 }: ScheduleModalProps) {
   const [activeTab, setActiveTab] = useState<ScheduleTab>(initialTab);
   const [batchFilter, setBatchFilter] = useState<ScheduleBatchFilter>('all');
@@ -73,8 +76,8 @@ export default function ScheduleModal({
 
   const filteredTests =
     batchFilter === 'all'
-      ? MODEL_TESTS
-      : MODEL_TESTS.filter((item) => item.batch === batchFilter);
+      ? modelTests
+      : modelTests.filter((item) => item.batch === batchFilter);
 
   const handleDownloadPdf = async () => {
     try {

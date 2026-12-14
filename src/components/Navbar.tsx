@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Sparkles, X } from 'lucide-react';
+import { NEON_THEMES, type NeonThemeId } from '../types/theme';
 
 interface NavbarProps {
   onEnrollClick: () => void;
   onPortalClick: () => void;
+  neonTheme: NeonThemeId;
+  onChangeNeonTheme: (theme: NeonThemeId) => void;
 }
 
 const NAV_LINKS = [
@@ -14,7 +17,12 @@ const NAV_LINKS = [
   { label: 'Contact', href: '#contact' },
 ];
 
-export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
+export default function Navbar({
+  onEnrollClick,
+  onPortalClick,
+  neonTheme,
+  onChangeNeonTheme,
+}: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleMobileNavClick = (href: string) => {
@@ -27,7 +35,7 @@ export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#F4F4F5]/12 bg-[#111113]/90 backdrop-blur-md">
-      <div className="mx-auto flex min-h-[70px] max-w-[1400px] items-center justify-between gap-4 px-4 py-2 sm:gap-6 sm:px-8">
+      <div className="mx-auto flex min-h-[70px] max-w-[1400px] items-center justify-between gap-3 px-4 py-2 sm:gap-5 sm:px-8">
         {/* Brand Title & Logo */}
         <a
           href="#home"
@@ -40,10 +48,10 @@ export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
             className="h-10 w-10 shrink-0 rounded-lg bg-[#043628] object-contain p-0.5 ring-1 ring-[#F59E0B]/50"
           />
           <div className="flex min-w-0 flex-col">
-            <span className="text-[25px] leading-tight text-[#1D4ED8] sm:whitespace-nowrap">
+            <span className="truncate text-[20px] leading-tight text-[#1D4ED8] sm:text-[25px] sm:whitespace-nowrap">
               SPECIAL ENGLISH COACHING CENTRE
             </span>
-            <p className="mt-0.5 font-sans text-[16px] font-medium leading-tight tracking-normal text-[#F4F4F5]/75 sm:whitespace-nowrap">
+            <p className="mt-0.5 font-sans text-[13px] font-medium leading-tight tracking-normal text-[#F4F4F5]/75 sm:text-[16px] sm:whitespace-nowrap">
               চতুর বাড়িয়া বাজার, শালিখা - মাগুরা।{' '}
               <span className="font-mono font-semibold text-[#F59E0B]">
                 01571236697
@@ -55,7 +63,7 @@ export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
         {/* Desktop Nav Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden items-center gap-8 lg:flex"
+          className="hidden items-center gap-5 xl:gap-8 lg:flex"
         >
           {NAV_LINKS.map((link) => (
             <a
@@ -68,8 +76,52 @@ export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
           ))}
         </nav>
 
-        {/* Actions */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Actions + Ambient Neon Theme Picker */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div
+            role="group"
+            aria-label="Ambient neon accent color theme"
+            className="hidden items-center gap-1 rounded-[4px] border border-[#F4F4F5]/15 bg-[#18181B] px-1.5 py-1 sm:flex"
+          >
+            <Sparkles
+              className="mr-0.5 hidden h-3.5 w-3.5 shrink-0 text-[#F59E0B] md:block"
+              aria-hidden="true"
+            />
+            {NEON_THEMES.map((theme) => {
+              const active = neonTheme === theme.id;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => onChangeNeonTheme(theme.id)}
+                  aria-pressed={active}
+                  aria-label={`Ambient neon theme: ${theme.label}`}
+                  title={theme.label}
+                  className={`flex h-7 items-center gap-1.5 rounded-[2px] px-2 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#F59E0B] ${
+                    active
+                      ? 'border border-[#F4F4F5]/40 bg-[#111113] text-[#F4F4F5]'
+                      : 'border border-transparent text-[#F4F4F5]/60 hover:border-[#F4F4F5]/20 hover:bg-[#111113]/70 hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 rounded-[2px] transition-transform duration-150"
+                    style={{
+                      backgroundColor: theme.swatchHex,
+                      boxShadow: active
+                        ? `0 0 10px 2px ${theme.glowRgba}`
+                        : `0 0 4px 0px ${theme.glowRgba}`,
+                      transform: active ? 'scale(1.12)' : 'scale(1)',
+                    }}
+                  />
+                  <span className="hidden font-mono text-[10px] font-bold uppercase tracking-[0.06em] 2xl:inline">
+                    {theme.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={onPortalClick}
@@ -115,6 +167,51 @@ export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
               </a>
             ))}
           </nav>
+
+          {/* Mobile Ambient Neon Theme Picker */}
+          <div className="mt-3 border-t border-[#F4F4F5]/12 pt-3">
+            <div className="mb-2 flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-[#F4F4F5]/75">
+                Ambient Neon Theme
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Ambient neon accent color theme"
+              className="grid grid-cols-3 gap-2"
+            >
+              {NEON_THEMES.map((theme) => {
+                const active = neonTheme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => onChangeNeonTheme(theme.id)}
+                    aria-pressed={active}
+                    className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[2px] border px-2 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#F4F4F5]/45 bg-[#111113] text-[#F4F4F5]'
+                        : 'border-[#F4F4F5]/12 bg-[#111113]/50 text-[#F4F4F5]/65 hover:border-[#F4F4F5]/25'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                      style={{
+                        backgroundColor: theme.swatchHex,
+                        boxShadow: active
+                          ? `0 0 10px 2px ${theme.glowRgba}`
+                          : 'none',
+                      }}
+                    />
+                    <span className="truncate">{theme.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="mt-3 flex flex-col gap-2 border-t border-[#F4F4F5]/12 pt-3">
             <button
               type="button"
@@ -142,3 +239,4 @@ export default function Navbar({ onEnrollClick, onPortalClick }: NavbarProps) {
     </header>
   );
 }
+
