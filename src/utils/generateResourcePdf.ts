@@ -1,7 +1,7 @@
 import {
   ensureMinimumTenRules,
   type LectureResource,
-} from '../data/resourcesData';
+} from '../constants/resourcesData';
 import type { SecureWatermarkStamp } from '../types/coaching';
 
 const PAGE_WIDTH = 1240;

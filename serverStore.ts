@@ -2,20 +2,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_NOTICES } from './src/data/noticesData.ts';
-import { DEFAULT_TUITION_FEES } from './src/data/feesData.ts';
+import { DEFAULT_NOTICES } from './src/constants/noticesData.ts';
+import { DEFAULT_TUITION_FEES } from './src/constants/feesData.ts';
 import {
   countResourceRules,
   ensureMinimumTenRules,
   LECTURE_RESOURCES,
   type LectureResource,
-} from './src/data/resourcesData.ts';
-import { MODEL_TESTS, type ModelTestItem } from './src/data/scheduleData.ts';
+} from './src/constants/resourcesData.ts';
+import { MODEL_TESTS, type ModelTestItem } from './src/constants/scheduleData.ts';
 import {
   DEFAULT_BATCH_CAPACITY,
   INITIAL_STUDENTS,
   type StudentProfile,
-} from './src/data/studentPortalData.ts';
+} from './src/constants/studentPortalData.ts';
 import type {
   FeeTier,
   NoticeItem,

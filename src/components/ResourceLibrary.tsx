@@ -20,8 +20,8 @@ import {
   RESOURCE_CATEGORY_TABS,
   type LectureResource,
   type ResourceCategory,
-} from '../data/resourcesData';
-import { DEMO_STUDENTS, type StudentProfile } from '../data/studentPortalData';
+} from '../constants/resourcesData';
+import { DEMO_STUDENTS, type StudentProfile } from '../constants/studentPortalData';
 import type { SecureWatermarkStamp } from '../types/coaching';
 import { downloadResourcePdf } from '../utils/generateResourcePdf';
 

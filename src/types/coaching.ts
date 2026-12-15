@@ -5,9 +5,9 @@ import type {
   OnlinePaymentMethod,
   StudyModeOption,
 } from './admission';
-import type { LectureResource } from '../data/resourcesData';
-import type { ModelTestItem } from '../data/scheduleData';
-import type { StudentProfile } from '../data/studentPortalData';
+import type { LectureResource } from '../constants/resourcesData';
+import type { ModelTestItem } from '../constants/scheduleData';
+import type { StudentProfile } from '../constants/studentPortalData';
 
 export type AdmissionStatus = 'Pending' | 'Approved' | 'Contacted';
 

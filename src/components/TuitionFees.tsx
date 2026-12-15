@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, ArrowRight, Phone, Info } from 'lucide-react';
-import { DEFAULT_TUITION_FEES } from '../data/feesData';
+import { DEFAULT_TUITION_FEES } from '../constants/feesData';
 import type { BatchOption } from '../types/admission';
 import type { FeeTier } from '../types/coaching';
 

@@ -22,9 +22,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { LectureResource, ResourceCategory } from '../data/resourcesData';
-import type { ModelTestItem, ScheduleBatchFilter } from '../data/scheduleData';
-import type { ExamProgressRecord, StudentProfile } from '../data/studentPortalData';
+import type { LectureResource, ResourceCategory } from '../constants/resourcesData';
+import type { ModelTestItem, ScheduleBatchFilter } from '../constants/scheduleData';
+import type { ExamProgressRecord, StudentProfile } from '../constants/studentPortalData';
 import {
   BATCH_TIME_OPTIONS,
   STUDY_MODE_OPTIONS,

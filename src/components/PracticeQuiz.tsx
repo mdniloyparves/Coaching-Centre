@@ -12,8 +12,8 @@ import {
   QUIZ_QUESTIONS,
   type QuizSubject,
   type RecommendedSheetRef,
-} from '../data/quizData';
-import type { ResourceCategory } from '../data/resourcesData';
+} from '../constants/quizData';
+import type { ResourceCategory } from '../constants/resourcesData';
 
 interface PracticeQuizProps {
   onEnrollClick: () => void;

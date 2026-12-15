@@ -1,4 +1,4 @@
-import { CLASS_ROUTINES, MODEL_TESTS } from '../data/scheduleData';
+import { CLASS_ROUTINES, MODEL_TESTS } from '../constants/scheduleData';
 
 function wrapText(
   ctx: CanvasRenderingContext2D,

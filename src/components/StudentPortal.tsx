@@ -19,7 +19,7 @@ import {
   DEMO_STUDENTS,
   type AttendanceStatus,
   type StudentProfile,
-} from '../data/studentPortalData';
+} from '../constants/studentPortalData';
 import {
   getLastSevenDaySlots,
   getStreakMotivationMessage,

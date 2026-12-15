@@ -21,15 +21,15 @@ import FloatingContact from './components/FloatingContact';
 import LiveChatWidget from './components/LiveChatWidget';
 import ScheduleModal, { type ScheduleTab } from './components/ScheduleModal';
 import AdminPanelModal from './components/AdminPanelModal';
-import { DEFAULT_TUITION_FEES } from './data/feesData';
-import { DEFAULT_NOTICES } from './data/noticesData';
-import { LECTURE_RESOURCES, type ResourceCategory } from './data/resourcesData';
-import { MODEL_TESTS } from './data/scheduleData';
+import { DEFAULT_TUITION_FEES } from './constants/feesData';
+import { DEFAULT_NOTICES } from './constants/noticesData';
+import { LECTURE_RESOURCES, type ResourceCategory } from './constants/resourcesData';
+import { MODEL_TESTS } from './constants/scheduleData';
 import {
   DEFAULT_BATCH_CAPACITY,
   INITIAL_STUDENTS,
   type StudentProfile,
-} from './data/studentPortalData';
+} from './constants/studentPortalData';
 import type { BatchOption, StudyModeOption } from './types/admission';
 import type { PublicRosterEntry, PublicSiteData } from './types/coaching';
 import {

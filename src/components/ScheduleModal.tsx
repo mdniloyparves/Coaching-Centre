@@ -14,7 +14,7 @@ import {
   SCHEDULE_BATCH_FILTERS,
   type ModelTestItem,
   type ScheduleBatchFilter,
-} from '../data/scheduleData';
+} from '../constants/scheduleData';
 import { downloadSchedulePdf } from '../utils/generateSchedulePdf';
 import type { BatchOption } from '../types/admission';
 

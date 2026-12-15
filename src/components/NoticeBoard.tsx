@@ -12,7 +12,7 @@ import {
   Download,
 } from 'lucide-react';
 import type { ScheduleTab } from './ScheduleModal';
-import { DEFAULT_NOTICES } from '../data/noticesData';
+import { DEFAULT_NOTICES } from '../constants/noticesData';
 import type { NoticeItem } from '../types/coaching';
 import { downloadSchedulePdf } from '../utils/generateSchedulePdf';
 

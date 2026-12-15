@@ -18,12 +18,12 @@ import {
   ensureMinimumTenRules,
   type LectureResource,
   type ResourceCategory,
-} from './src/data/resourcesData.ts';
-import type { ModelTestItem, ScheduleBatchFilter } from './src/data/scheduleData.ts';
+} from './src/constants/resourcesData.ts';
+import type { ModelTestItem, ScheduleBatchFilter } from './src/constants/scheduleData.ts';
 import type {
   ExamProgressRecord,
   StudentProfile,
-} from './src/data/studentPortalData.ts';
+} from './src/constants/studentPortalData.ts';
 import {
   BATCH_OPTIONS,
   BATCH_TIME_OPTIONS,

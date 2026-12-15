@@ -13,7 +13,7 @@ import {
 import {
   DEFAULT_BATCH_CAPACITY,
   INITIAL_STUDENTS,
-} from '../data/studentPortalData';
+} from '../constants/studentPortalData';
 import type { BatchOption, StudyModeOption } from '../types/admission';
 import {
   MAX_BATCH_CAPACITY,
