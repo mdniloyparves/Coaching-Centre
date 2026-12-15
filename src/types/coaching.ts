@@ -72,12 +72,26 @@ export interface WatermarkSettings {
   opacity: number;
 }
 
+export const MAX_BATCH_CAPACITY = 20;
+
+export interface PublicRosterEntry {
+  id: string;
+  rollNo: string;
+  name: string;
+  batch: string;
+  studyMode: StudyModeOption;
+  batchTime: string;
+  subjects: string;
+}
+
 export interface PublicSiteData {
   notices: NoticeItem[];
   modelTests: ModelTestItem[];
   resources: LectureResource[];
   tuitionFees: FeeTier[];
   watermarkSettings?: WatermarkSettings;
+  publicRoster?: PublicRosterEntry[];
+  batchCapacity?: number;
 }
 
 export type StudentSummary = Pick<StudentProfile, 'id' | 'name' | 'batch' | 'pin'>;

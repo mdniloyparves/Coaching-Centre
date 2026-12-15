@@ -25,12 +25,18 @@ import {
 import type { LectureResource, ResourceCategory } from '../data/resourcesData';
 import type { ModelTestItem, ScheduleBatchFilter } from '../data/scheduleData';
 import type { ExamProgressRecord, StudentProfile } from '../data/studentPortalData';
+import {
+  BATCH_TIME_OPTIONS,
+  STUDY_MODE_OPTIONS,
+  type StudyModeOption,
+} from '../types/admission';
 import type {
   AdmissionStatus,
   FeeTier,
   NoticeCategory,
   NoticeItem,
   PersistedAdmission,
+  PublicRosterEntry,
   PublicSiteData,
   SmsAlertLog,
   SmsGatewayStatus,
@@ -51,6 +57,7 @@ interface AdminDashboardPayload {
   notices: NoticeItem[];
   modelTests: ModelTestItem[];
   students: StudentProfile[];
+  publicRoster?: PublicRosterEntry[];
   resources: LectureResource[];
   tuitionFees: FeeTier[];
   watermarkSettings?: WatermarkSettings;
@@ -192,6 +199,8 @@ export default function AdminPanelModal({
     pin: string;
     name: string;
     batch: string;
+    studyMode: StudyModeOption;
+    batchTime: string;
     rollNo: string;
     subjects: string;
     guardianMobile: string;
@@ -206,6 +215,8 @@ export default function AdminPanelModal({
     pin: '',
     name: '',
     batch: 'HSC 2nd Year',
+    studyMode: 'Offline Campus',
+    batchTime: BATCH_TIME_OPTIONS[1],
     rollNo: '',
     subjects: 'ICT ও English',
     guardianMobile: '',
@@ -257,6 +268,7 @@ export default function AdminPanelModal({
       resources: next.resources,
       tuitionFees: next.tuitionFees,
       watermarkSettings: next.watermarkSettings,
+      publicRoster: next.publicRoster,
     });
   };
 
@@ -482,6 +494,8 @@ export default function AdminPanelModal({
   ) => {
     const res = await adminFetch<{
       admissions: PersistedAdmission[];
+      students?: StudentProfile[];
+      publicRoster?: PublicRosterEntry[];
       smsAlertLog?: SmsAlertLog | null;
       smsLogs?: SmsAlertLog[];
     }>(`/api/admin/admissions/${encodeURIComponent(referenceId)}`, {
@@ -489,11 +503,15 @@ export default function AdminPanelModal({
       body: JSON.stringify({ status }),
     });
     if (res && dashboard) {
-      setDashboard({
+      const nextDashboard: AdminDashboardPayload = {
         ...dashboard,
         admissions: res.admissions,
+        students: res.students ?? dashboard.students,
+        publicRoster: res.publicRoster ?? dashboard.publicRoster,
         smsLogs: res.smsLogs ?? dashboard.smsLogs,
-      });
+      };
+      setDashboard(nextDashboard);
+      syncPublicData(nextDashboard);
       if (res.smsAlertLog) {
         const recipientsStr = res.smsAlertLog.recipients.join(', ');
         if (res.smsAlertLog.status === 'Sent') {
@@ -606,12 +624,22 @@ export default function AdminPanelModal({
   }, [smsDraft.messageTemplate, dashboard?.admissions]);
 
   const handleDeleteAdmission = async (referenceId: string) => {
-    const res = await adminFetch<{ admissions: PersistedAdmission[] }>(
-      `/api/admin/admissions/${encodeURIComponent(referenceId)}`,
-      { method: 'DELETE' }
-    );
+    const res = await adminFetch<{
+      admissions: PersistedAdmission[];
+      students?: StudentProfile[];
+      publicRoster?: PublicRosterEntry[];
+    }>(`/api/admin/admissions/${encodeURIComponent(referenceId)}`, {
+      method: 'DELETE',
+    });
     if (res && dashboard) {
-      setDashboard({ ...dashboard, admissions: res.admissions });
+      const nextDashboard: AdminDashboardPayload = {
+        ...dashboard,
+        admissions: res.admissions,
+        students: res.students ?? dashboard.students,
+        publicRoster: res.publicRoster ?? dashboard.publicRoster,
+      };
+      setDashboard(nextDashboard);
+      syncPublicData(nextDashboard);
       showStatus('success', `${referenceId} আবেদনটি মুছে ফেলা হয়েছে।`);
     }
   };
@@ -779,6 +807,8 @@ export default function AdminPanelModal({
       pin: '',
       name: '',
       batch: 'HSC 2nd Year',
+      studyMode: 'Offline Campus',
+      batchTime: BATCH_TIME_OPTIONS[1],
       rollNo: '',
       subjects: 'ICT ও English',
       guardianMobile: '',
@@ -809,6 +839,15 @@ export default function AdminPanelModal({
       pin: student.pin,
       name: student.name,
       batch: student.batch,
+      studyMode:
+        student.studyMode === 'Online Course'
+          ? 'Online Course'
+          : 'Offline Campus',
+      batchTime:
+        student.batchTime ||
+        (student.studyMode === 'Online Course'
+          ? BATCH_TIME_OPTIONS[3]
+          : BATCH_TIME_OPTIONS[1]),
       rollNo: student.rollNo,
       subjects: student.subjects,
       guardianMobile: student.guardianMobile,
@@ -870,6 +909,8 @@ export default function AdminPanelModal({
       pin: studentForm.pin.trim(),
       name: studentForm.name.trim(),
       batch: studentForm.batch,
+      studyMode: studentForm.studyMode,
+      batchTime: studentForm.batchTime.trim(),
       rollNo: studentForm.rollNo.trim(),
       subjects: studentForm.subjects.trim(),
       guardianMobile: studentForm.guardianMobile.trim(),
@@ -881,12 +922,21 @@ export default function AdminPanelModal({
       exams: studentForm.exams,
     };
 
-    const res = await adminFetch<{ students: StudentProfile[] }>(url, {
+    const res = await adminFetch<{
+      students: StudentProfile[];
+      publicRoster?: PublicRosterEntry[];
+    }>(url, {
       method,
       body: JSON.stringify(payload),
     });
     if (res && dashboard) {
-      setDashboard({ ...dashboard, students: res.students });
+      const nextDashboard: AdminDashboardPayload = {
+        ...dashboard,
+        students: res.students,
+        publicRoster: res.publicRoster ?? dashboard.publicRoster,
+      };
+      setDashboard(nextDashboard);
+      syncPublicData(nextDashboard);
       showStatus(
         'success',
         editingStudentOrigId
@@ -898,12 +948,20 @@ export default function AdminPanelModal({
   };
 
   const handleDeleteStudent = async (studentId: string) => {
-    const res = await adminFetch<{ students: StudentProfile[] }>(
-      `/api/admin/students/${encodeURIComponent(studentId)}`,
-      { method: 'DELETE' }
-    );
+    const res = await adminFetch<{
+      students: StudentProfile[];
+      publicRoster?: PublicRosterEntry[];
+    }>(`/api/admin/students/${encodeURIComponent(studentId)}`, {
+      method: 'DELETE',
+    });
     if (res && dashboard) {
-      setDashboard({ ...dashboard, students: res.students });
+      const nextDashboard: AdminDashboardPayload = {
+        ...dashboard,
+        students: res.students,
+        publicRoster: res.publicRoster ?? dashboard.publicRoster,
+      };
+      setDashboard(nextDashboard);
+      syncPublicData(nextDashboard);
       if (editingStudentOrigId === studentId) resetStudentForm();
       showStatus('success', `${studentId} শিক্ষার্থী প্রোফাইল মুছে ফেলা হয়েছে।`);
     }
@@ -2433,6 +2491,56 @@ export default function AdminPanelModal({
                                 placeholder="৩০৫"
                                 className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#111113] px-3 py-2 text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
                               />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-[#F4F4F5]/75">
+                                শিক্ষার ধরন (Study Mode)
+                              </label>
+                              <select
+                                value={studentForm.studyMode}
+                                onChange={(e) => {
+                                  const nextMode = e.target.value as StudyModeOption;
+                                  setStudentForm({
+                                    ...studentForm,
+                                    studyMode: nextMode,
+                                    batchTime:
+                                      nextMode === 'Online Course'
+                                        ? BATCH_TIME_OPTIONS[3]
+                                        : BATCH_TIME_OPTIONS[1],
+                                  });
+                                }}
+                                className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#111113] px-2.5 py-2 text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                              >
+                                {STUDY_MODE_OPTIONS.map((mode) => (
+                                  <option key={mode} value={mode}>
+                                    {mode}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-[#F4F4F5]/75">
+                                ব্যাচের সময়সূচি / স্লট
+                              </label>
+                              <select
+                                value={studentForm.batchTime}
+                                onChange={(e) =>
+                                  setStudentForm({
+                                    ...studentForm,
+                                    batchTime: e.target.value,
+                                  })
+                                }
+                                className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#111113] px-2.5 py-2 text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                              >
+                                {BATCH_TIME_OPTIONS.map((slot) => (
+                                  <option key={slot} value={slot}>
+                                    {slot}
+                                  </option>
+                                ))}
+                              </select>
                             </div>
                           </div>
 

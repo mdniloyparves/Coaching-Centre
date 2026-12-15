@@ -6,6 +6,7 @@ import Courses from './components/Courses';
 import TuitionFees from './components/TuitionFees';
 import Features from './components/Features';
 import AchievementBanner from './components/AchievementBanner';
+import BatchRosterSection from './components/BatchRosterSection';
 import Testimonials from './components/Testimonials';
 import PhotoGallery from './components/PhotoGallery';
 import PracticeQuiz from './components/PracticeQuiz';
@@ -24,9 +25,13 @@ import { DEFAULT_TUITION_FEES } from './data/feesData';
 import { DEFAULT_NOTICES } from './data/noticesData';
 import { LECTURE_RESOURCES, type ResourceCategory } from './data/resourcesData';
 import { MODEL_TESTS } from './data/scheduleData';
-import type { StudentProfile } from './data/studentPortalData';
+import {
+  DEFAULT_BATCH_CAPACITY,
+  INITIAL_STUDENTS,
+  type StudentProfile,
+} from './data/studentPortalData';
 import type { BatchOption, StudyModeOption } from './types/admission';
-import type { PublicSiteData } from './types/coaching';
+import type { PublicRosterEntry, PublicSiteData } from './types/coaching';
 import {
   isValidNeonTheme,
   NEON_THEME_STORAGE_KEY,
@@ -42,6 +47,16 @@ function getInitialNeonTheme(): NeonThemeId {
     return 'amber';
   }
 }
+
+const DEFAULT_PUBLIC_ROSTER: PublicRosterEntry[] = INITIAL_STUDENTS.map((s) => ({
+  id: s.id,
+  rollNo: s.rollNo,
+  name: s.name,
+  batch: s.batch,
+  studyMode: s.studyMode === 'Online Course' ? 'Online Course' : 'Offline Campus',
+  batchTime: s.batchTime || 'বিকেলের ব্যাচ (বিকাল ৩:৩০ – ৫:৩০)',
+  subjects: s.subjects,
+}));
 
 export default function App() {
   const [neonTheme, setNeonTheme] = useState<NeonThemeId>(getInitialNeonTheme);
@@ -65,6 +80,8 @@ export default function App() {
       customText: 'SPECIAL ENGLISH COACHING CENTRE',
       opacity: 0.11,
     },
+    publicRoster: DEFAULT_PUBLIC_ROSTER,
+    batchCapacity: DEFAULT_BATCH_CAPACITY,
   });
 
   useEffect(() => {
@@ -88,6 +105,13 @@ export default function App() {
             customText: 'SPECIAL ENGLISH COACHING CENTRE',
             opacity: 0.11,
           },
+          publicRoster: Array.isArray(data.publicRoster)
+            ? data.publicRoster
+            : DEFAULT_PUBLIC_ROSTER,
+          batchCapacity:
+            typeof data.batchCapacity === 'number'
+              ? data.batchCapacity
+              : DEFAULT_BATCH_CAPACITY,
         });
       })
       .catch(() => {
@@ -355,12 +379,17 @@ export default function App() {
           onSelectCourse={(batch, studyMode) => scrollToAdmission(batch, studyMode)}
           onOpenSchedule={openScheduleModal}
         />
+        <AchievementBanner />
+        <BatchRosterSection
+          roster={siteData.publicRoster}
+          batchCapacity={siteData.batchCapacity}
+          onReserveSeat={(batch, studyMode) => scrollToAdmission(batch, studyMode)}
+        />
         <TuitionFees
           feeTiers={siteData.tuitionFees}
           onInquiryClick={(batch) => scrollToAdmission(batch)}
         />
         <Features />
-        <AchievementBanner />
         <Testimonials />
         <PhotoGallery />
         <PracticeQuiz
@@ -408,7 +437,14 @@ export default function App() {
       <AdminPanelModal
         isOpen={adminOpen}
         onClose={() => setAdminOpen(false)}
-        onSiteDataChange={(next) => setSiteData(next)}
+        onSiteDataChange={(next) =>
+          setSiteData((prev) => ({
+            ...prev,
+            ...next,
+            publicRoster: next.publicRoster ?? prev.publicRoster,
+            batchCapacity: next.batchCapacity ?? prev.batchCapacity,
+          }))
+        }
       />
       </div>
     </div>

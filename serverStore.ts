@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +11,16 @@ import {
   type LectureResource,
 } from './src/data/resourcesData.ts';
 import { MODEL_TESTS, type ModelTestItem } from './src/data/scheduleData.ts';
-import { DEMO_STUDENTS, type StudentProfile } from './src/data/studentPortalData.ts';
+import {
+  DEFAULT_BATCH_CAPACITY,
+  INITIAL_STUDENTS,
+  type StudentProfile,
+} from './src/data/studentPortalData.ts';
 import type {
   FeeTier,
   NoticeItem,
   PersistedAdmission,
+  PublicRosterEntry,
   PublicSiteData,
   SmsAlertLog,
   SmsSettings,
@@ -105,7 +111,7 @@ function cloneDefaultStore(): CoachingStoreData {
     admissions: structuredClone(DEFAULT_ADMISSIONS),
     notices: structuredClone(DEFAULT_NOTICES),
     modelTests: structuredClone(MODEL_TESTS),
-    students: structuredClone(DEMO_STUDENTS),
+    students: structuredClone(INITIAL_STUDENTS),
     resources: structuredClone(LECTURE_RESOURCES),
     tuitionFees: structuredClone(DEFAULT_TUITION_FEES),
     watermarkSettings: structuredClone(DEFAULT_WATERMARK_SETTINGS),
@@ -115,6 +121,7 @@ function cloneDefaultStore(): CoachingStoreData {
 }
 
 let memoryStore: CoachingStoreData | null = null;
+let storeLockQueue: Promise<void> = Promise.resolve();
 
 function ensureLoaded(): CoachingStoreData {
   if (memoryStore) {
@@ -209,26 +216,168 @@ function ensureLoaded(): CoachingStoreData {
 }
 
 export function saveStore(nextStore: CoachingStoreData): void {
-  memoryStore = nextStore;
+  const snapshot = structuredClone(nextStore);
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  const tmpPath = `${STORE_PATH}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(nextStore, null, 2), 'utf8');
-  fs.renameSync(tmpPath, STORE_PATH);
+  const tmpPath = `${STORE_PATH}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2), 'utf8');
+    fs.renameSync(tmpPath, STORE_PATH);
+    memoryStore = snapshot;
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.rmSync(tmpPath, { force: true });
+      }
+    } catch {
+      // Ignore temp cleanup errors
+    }
+    throw err;
+  }
+}
+
+export function withStoreLock<T>(operation: () => Promise<T> | T): Promise<T> {
+  const run = storeLockQueue.then(() => operation());
+  storeLockQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
 }
 
 export function getStore(): CoachingStoreData {
   return ensureLoaded();
 }
 
+function resolveDefaultBatchTime(
+  batch: string,
+  studyMode: 'Offline Campus' | 'Online Course'
+): string {
+  if (studyMode === 'Online Course') {
+    return 'অনলাইন লাইভ + রেকর্ডেড ব্যাচ (সন্ধ্যা ৭:৩০ – ৯:০০)';
+  }
+  if (batch === 'HSC 1st Year') {
+    return 'সকালের ব্যাচ (সকাল ৭:৩০ – ৯:৩০)';
+  }
+  return 'বিকেলের ব্যাচ (বিকাল ৩:৩০ – ৫:৩০)';
+}
+
+function formatSubjectsForAdmission(adm: PersistedAdmission): string {
+  if (adm.courseOption === 'Combo') {
+    return adm.studyMode === 'Online Course'
+      ? 'English ও ICT (Online)'
+      : 'ICT ও English';
+  }
+  if (adm.courseOption === 'English') {
+    return adm.studyMode === 'Online Course' ? 'English (Online)' : 'English';
+  }
+  return adm.studyMode === 'Online Course' ? 'ICT (Online)' : 'ICT';
+}
+
+export function buildPublicRoster(
+  store: Pick<CoachingStoreData, 'students' | 'admissions'>
+): PublicRosterEntry[] {
+  const roster: PublicRosterEntry[] = [];
+  const seenIds = new Set<string>();
+
+  for (const student of store.students) {
+    const normalizedId = student.id.trim().toUpperCase();
+    if (!normalizedId || seenIds.has(normalizedId)) continue;
+    seenIds.add(normalizedId);
+
+    const studyMode =
+      student.studyMode === 'Online Course' ? 'Online Course' : 'Offline Campus';
+
+    roster.push({
+      id: student.id,
+      rollNo: student.rollNo || normalizedId.split('-').pop() || '—',
+      name: student.name,
+      batch: student.batch,
+      studyMode,
+      batchTime:
+        student.batchTime?.trim() || resolveDefaultBatchTime(student.batch, studyMode),
+      subjects: student.subjects,
+    });
+  }
+
+  for (const adm of store.admissions) {
+    if (adm.status !== 'Approved') continue;
+    const normalizedId = adm.referenceId.trim().toUpperCase();
+    if (!normalizedId || seenIds.has(normalizedId)) continue;
+    seenIds.add(normalizedId);
+
+    const studyMode =
+      adm.studyMode === 'Online Course' ? 'Online Course' : 'Offline Campus';
+
+    roster.push({
+      id: adm.referenceId,
+      rollNo: adm.referenceId.split('-').pop() || 'নতুন',
+      name: adm.studentName,
+      batch: adm.batch,
+      studyMode,
+      batchTime: adm.batchTime || resolveDefaultBatchTime(adm.batch, studyMode),
+      subjects: formatSubjectsForAdmission(adm),
+    });
+  }
+
+  return roster;
+}
+
 export function getPublicSiteData(): PublicSiteData {
   const store = ensureLoaded();
   return {
-    notices: store.notices,
-    modelTests: store.modelTests,
-    resources: store.resources,
-    tuitionFees: store.tuitionFees,
-    watermarkSettings: store.watermarkSettings,
+    notices: store.notices.map((n) => ({
+      id: n.id,
+      category: n.category,
+      categoryLabel: n.categoryLabel,
+      date: n.date,
+      audience: n.audience,
+      title: n.title,
+      summary: n.summary,
+      schedule: n.schedule,
+    })),
+    modelTests: store.modelTests.map((t) => ({
+      id: t.id,
+      date: t.date,
+      time: t.time,
+      batch: t.batch,
+      subjectAndTopic: t.subjectAndTopic,
+      marksAndFormat: t.marksAndFormat,
+    })),
+    resources: store.resources.map((r) => ({
+      id: r.id,
+      title: r.title,
+      subtitle: r.subtitle,
+      category: r.category,
+      categoryLabel: r.categoryLabel,
+      classLevel: r.classLevel,
+      chapterTag: r.chapterTag,
+      pagesLabel: r.pagesLabel,
+      updatedLabel: r.updatedLabel,
+      fileName: r.fileName,
+      summary: r.summary,
+      sections: structuredClone(r.sections),
+      examTip: r.examTip,
+    })),
+    tuitionFees: store.tuitionFees.map((f) => ({
+      id: f.id,
+      category: f.category,
+      categoryLabel: f.categoryLabel,
+      title: f.title,
+      batchType: f.batchType,
+      monthlyFee: f.monthlyFee,
+      subjects: f.subjects,
+      targetBatch: f.targetBatch,
+      includes: [...f.includes],
+      ...(f.highlighted !== undefined ? { highlighted: f.highlighted } : {}),
+      ...(f.note !== undefined ? { note: f.note } : {}),
+    })),
+    watermarkSettings: {
+      customText: store.watermarkSettings.customText,
+      opacity: store.watermarkSettings.opacity,
+    },
+    publicRoster: buildPublicRoster(store),
+    batchCapacity: DEFAULT_BATCH_CAPACITY,
   };
 }
