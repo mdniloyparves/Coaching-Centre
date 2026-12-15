@@ -9,6 +9,8 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { DEFAULT_BATCH_CAPACITY } from '../constants/studentPortalData';
+import { buildPublicRosterFromDb, getData, toBengaliDigits } from '../utils/appDb';
 
 interface ChatMessage {
   id: string;
@@ -125,6 +127,83 @@ export default function LiveChatWidget({
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isOpen]);
 
+  const buildLocalReply = (rawQuestion: string): string => {
+    const q = rawQuestion.toLowerCase();
+    const db = getData();
+    const roster = buildPublicRosterFromDb(db);
+
+    if (
+      q.includes('ফি') ||
+      q.includes('fee') ||
+      q.includes('টাকা') ||
+      q.includes('খরচ') ||
+      q.includes('বেতন')
+    ) {
+      const feeLines = db.tuitionFees
+        .map(
+          (f) =>
+            `- **${f.title}**: ${f.monthlyFee}/মাস (${f.batchType} · ${f.subjects})`
+        )
+        .join('\n');
+      return `স্পেশাল ইংলিশ কোচিং সেন্টারের বর্তমান মাসিক টিউশন ফি:\n${feeLines}\n\n- **অনলাইন পেমেন্ট (bKash/Nagad)**: 01571236697\n- *বিশেষ দ্রষ্টব্য:* গরিব ও মেধাবী শিক্ষার্থীদের জন্য বিশেষ ছাড় রয়েছে।`;
+    }
+
+    if (
+      q.includes('ছাড়') ||
+      q.includes('গরিব') ||
+      q.includes('মেধাবী') ||
+      q.includes('বৃত্তি') ||
+      q.includes('discount')
+    ) {
+      return 'জি অবশ্যই! আমাদের কোচিং-এ **গরিব ও মেধাবী শিক্ষার্থীদের জন্য বিশেষ টিউশন ফি ছাড় (Scholarship)** ব্যবস্থা রয়েছে। ভর্তি ফর্ম পূরণের পর সরাসরি অফিসে বা **01571236697** নম্বরে যোগাযোগ করলে পরিচালক মহোদয় যোগ্যতার ভিত্তিতে বিশেষ ছাড় প্রদান করেন।';
+    }
+
+    if (
+      q.includes('সময়') ||
+      q.includes('রুটিন') ||
+      q.includes('ব্যাচ') ||
+      q.includes('ক্লাস') ||
+      q.includes('routine') ||
+      q.includes('time')
+    ) {
+      return `আমাদের নিয়মিত ব্যাচ সময়সূচি:\n- **সকালের ব্যাচ**: সকাল ৭:৩০ – ৯:৩০ (HSC 1st & 2nd Year / Class 9)\n- **বিকেলের ব্যাচ**: বিকাল ৩:৩০ – ৫:৩০ (৬ষ্ঠ–১০ম শ্রেণি ও HSC)\n- **সন্ধ্যার ব্যাচ**: সন্ধ্যা ৬:০০ – ৮:০০ (HSC Special English & ICT)\n- **অনলাইন ব্যাচ**: সন্ধ্যা ৭:৩০ – ৯:০০ (লাইভ + রেকর্ডেড)\n\nবিস্তারিত পরীক্ষার রুটিন দেখতে নিচের **"রুটিন দেখুন"** বাটনে ক্লিক করুন।`;
+    }
+
+    if (
+      q.includes('আসন') ||
+      q.includes('সিট') ||
+      q.includes('ভর্তি') ||
+      q.includes('seat') ||
+      q.includes('admission')
+    ) {
+      const batchCounts = [
+        'Class 6',
+        'Class 7',
+        'Class 8',
+        'Class 9',
+        'Class 10',
+        'HSC 1st Year',
+        'HSC 2nd Year',
+      ].map((batchName) => {
+        const count = roster.filter((r) => r.batch === batchName).length;
+        const left = Math.max(0, DEFAULT_BATCH_CAPACITY - count);
+        return `- **${batchName}**: ${toBengaliDigits(count)}/${toBengaliDigits(DEFAULT_BATCH_CAPACITY)} জন ভর্তি (বাকি ${toBengaliDigits(left)}টি আসন)`;
+      });
+      return `প্রতিটি ব্যাচে সর্বোচ্চ **${toBengaliDigits(DEFAULT_BATCH_CAPACITY)} জন** শিক্ষার্থী ভর্তি নেওয়া হয়:\n${batchCounts.join('\n')}\n\nনিচের **"ভর্তি ফর্ম"** বাটনে ক্লিক করে ১ মিনিটেই অনলাইনে আবেদন করতে পারবেন।`;
+    }
+
+    if (q.includes('নোটিশ') || q.includes('পরীক্ষা') || q.includes('notice')) {
+      const latest = db.notices.slice(0, 3);
+      if (latest.length > 0) {
+        return `সর্বশেষ প্রকাশিত নোটিশসমূহ:\n${latest
+          .map((n) => `- **${n.title}** (${n.date}) — ${n.summary}`)
+          .join('\n')}`;
+      }
+    }
+
+    return `ধন্যবাদ আপনার প্রশ্নের জন্য! আমাদের ঠিকানা: **শালিখা (বাঁকা বাজার সড়ক), মাগুরা**।\n- যেকোনো শ্রেণি (৬ষ্ঠ–১০ম ও HSC English + ICT) ভর্তির জন্য নিচের **"ভর্তি ফর্ম"** বাটনে ক্লিক করুন।\n- সরাসরি কথা বলতে কল বা WhatsApp করুন: **01571236697**।`;
+  };
+
   const sendQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
     if (!trimmed || isSending) return;
@@ -137,51 +216,21 @@ export default function LiveChatWidget({
       timestamp: nowTimeLabel(),
     };
 
-    const historyPayload = messages
-      .filter((m) => m.id !== 'welcome-1')
-      .map((m) => ({ role: m.role, text: m.text }));
-
     setMessages((prev) => [...prev, userMsg]);
     setInputValue('');
     setIsSending(true);
 
-    try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          history: historyPayload,
-        }),
-      });
-
-      const data = (await response.json()) as {
-        reply?: string;
-        error?: string;
-      };
-
-      if (!response.ok || !data.reply) {
-        throw new Error(
-          data.error || 'উত্তর পাওয়া যায়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।'
-        );
-      }
-
+    window.setTimeout(() => {
+      const replyText = buildLocalReply(trimmed);
       const replyMsg: ChatMessage = {
         id: `model-${Date.now()}`,
         role: 'model',
-        text: data.reply,
+        text: replyText,
         timestamp: nowTimeLabel(),
       };
       setMessages((prev) => [...prev, replyMsg]);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'উত্তর লোড করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
-      );
-    } finally {
       setIsSending(false);
-    }
+    }, 220);
   };
 
   const handleSubmit = (e: FormEvent) => {

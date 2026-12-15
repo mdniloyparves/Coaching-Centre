@@ -21,22 +21,16 @@ import FloatingContact from './components/FloatingContact';
 import LiveChatWidget from './components/LiveChatWidget';
 import ScheduleModal, { type ScheduleTab } from './components/ScheduleModal';
 import AdminPanelModal from './components/AdminPanelModal';
-import { DEFAULT_TUITION_FEES } from './constants/feesData';
-import { DEFAULT_NOTICES } from './constants/noticesData';
-import { LECTURE_RESOURCES, type ResourceCategory } from './constants/resourcesData';
-import { MODEL_TESTS } from './constants/scheduleData';
-import {
-  DEFAULT_BATCH_CAPACITY,
-  INITIAL_STUDENTS,
-  type StudentProfile,
-} from './constants/studentPortalData';
+import { type ResourceCategory } from './constants/resourcesData';
+import { type StudentProfile } from './constants/studentPortalData';
 import type { BatchOption, StudyModeOption } from './types/admission';
-import type { PublicRosterEntry, PublicSiteData } from './types/coaching';
+import type { PublicSiteData } from './types/coaching';
 import {
   isValidNeonTheme,
   NEON_THEME_STORAGE_KEY,
   type NeonThemeId,
 } from './types/theme';
+import { getData, subscribeAppDb, toPublicSiteData } from './utils/appDb';
 
 function getInitialNeonTheme(): NeonThemeId {
   if (typeof window === 'undefined') return 'amber';
@@ -47,16 +41,6 @@ function getInitialNeonTheme(): NeonThemeId {
     return 'amber';
   }
 }
-
-const DEFAULT_PUBLIC_ROSTER: PublicRosterEntry[] = INITIAL_STUDENTS.map((s) => ({
-  id: s.id,
-  rollNo: s.rollNo,
-  name: s.name,
-  batch: s.batch,
-  studyMode: s.studyMode === 'Online Course' ? 'Online Course' : 'Offline Campus',
-  batchTime: s.batchTime || 'বিকেলের ব্যাচ (বিকাল ৩:৩০ – ৫:৩০)',
-  subjects: s.subjects,
-}));
 
 export default function App() {
   const [neonTheme, setNeonTheme] = useState<NeonThemeId>(getInitialNeonTheme);
@@ -71,55 +55,31 @@ export default function App() {
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [resourceFocusRequest, setResourceFocusRequest] =
     useState<ResourceFocusRequest | null>(null);
-  const [siteData, setSiteData] = useState<PublicSiteData>({
-    notices: DEFAULT_NOTICES,
-    modelTests: MODEL_TESTS,
-    resources: LECTURE_RESOURCES,
-    tuitionFees: DEFAULT_TUITION_FEES,
-    watermarkSettings: {
-      customText: 'SPECIAL ENGLISH COACHING CENTRE',
-      opacity: 0.11,
-    },
-    publicRoster: DEFAULT_PUBLIC_ROSTER,
-    batchCapacity: DEFAULT_BATCH_CAPACITY,
+  const [siteData, setSiteData] = useState<PublicSiteData>(() => {
+    const db = getData();
+    return toPublicSiteData(db);
   });
+  const [portalStudents, setPortalStudents] = useState<StudentProfile[]>(
+    () => getData().students
+  );
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/site-data')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: PublicSiteData | null) => {
-        if (!active || !data) return;
-        setSiteData({
-          notices: Array.isArray(data.notices) ? data.notices : DEFAULT_NOTICES,
-          modelTests: Array.isArray(data.modelTests)
-            ? data.modelTests
-            : MODEL_TESTS,
-          resources: Array.isArray(data.resources)
-            ? data.resources
-            : LECTURE_RESOURCES,
-          tuitionFees: Array.isArray(data.tuitionFees)
-            ? data.tuitionFees
-            : DEFAULT_TUITION_FEES,
-          watermarkSettings: data.watermarkSettings ?? {
-            customText: 'SPECIAL ENGLISH COACHING CENTRE',
-            opacity: 0.11,
-          },
-          publicRoster: Array.isArray(data.publicRoster)
-            ? data.publicRoster
-            : DEFAULT_PUBLIC_ROSTER,
-          batchCapacity:
-            typeof data.batchCapacity === 'number'
-              ? data.batchCapacity
-              : DEFAULT_BATCH_CAPACITY,
-        });
-      })
-      .catch(() => {
-        // Keep seeded defaults when offline
+    const syncFromStore = () => {
+      const db = getData();
+      setSiteData(toPublicSiteData(db));
+      setPortalStudents(db.students);
+      setActiveStudent((prev) => {
+        if (!prev) return null;
+        return (
+          db.students.find(
+            (s) => s.id.trim().toUpperCase() === prev.id.trim().toUpperCase()
+          ) ?? null
+        );
       });
-    return () => {
-      active = false;
     };
+
+    syncFromStore();
+    return subscribeAppDb(syncFromStore);
   }, []);
 
   useEffect(() => {
@@ -414,6 +374,8 @@ export default function App() {
         />
         <StudentPortal
           activeStudent={activeStudent}
+          notices={siteData.notices}
+          students={portalStudents}
           onStudentSessionChange={(student, token) => {
             setActiveStudent(student);
             setStudentToken(token);

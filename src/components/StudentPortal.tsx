@@ -14,12 +14,20 @@ import {
   Flame,
   Award,
   Check,
+  Banknote,
+  Bell,
 } from 'lucide-react';
 import {
   DEMO_STUDENTS,
   type AttendanceStatus,
   type StudentProfile,
 } from '../constants/studentPortalData';
+import type { NoticeItem } from '../types/coaching';
+import {
+  getData,
+  subscribeAppDb,
+  verifyStudentLocally,
+} from '../utils/appDb';
 import {
   getLastSevenDaySlots,
   getStreakMotivationMessage,
@@ -27,7 +35,7 @@ import {
   type StudyStreakRecord,
 } from '../utils/studyStreak';
 
-type PortalTab = 'attendance' | 'assignments' | 'exams';
+type PortalTab = 'attendance' | 'assignments' | 'exams' | 'payments' | 'notices';
 
 const BENGALI_NUMERALS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -64,6 +72,8 @@ function getAttendanceBadge(status: AttendanceStatus) {
 
 interface StudentPortalProps {
   activeStudent?: StudentProfile | null;
+  notices?: NoticeItem[];
+  students?: StudentProfile[];
   onStudentSessionChange?: (
     student: StudentProfile | null,
     token: string | null
@@ -72,13 +82,40 @@ interface StudentPortalProps {
 
 export default function StudentPortal({
   activeStudent: controlledStudent,
+  notices: externalNotices,
+  students: externalStudents,
   onStudentSessionChange,
 }: StudentPortalProps) {
   const [internalStudent, setInternalStudent] = useState<StudentProfile | null>(
     null
   );
+  const [storeSnapshot, setStoreSnapshot] = useState(() => getData());
+
+  const liveStudents = externalStudents ?? storeSnapshot.students;
+  const liveNotices = externalNotices ?? storeSnapshot.notices;
+
+  const demoList =
+    liveStudents.length > 0
+      ? DEMO_STUDENTS.map(
+          (demo) => liveStudents.find((s) => s.id === demo.id) ?? demo
+        )
+      : DEMO_STUDENTS;
+
+  const resolvedControlledStudent =
+    controlledStudent !== undefined
+      ? controlledStudent
+        ? liveStudents.find((s) => s.id === controlledStudent.id) ??
+          controlledStudent
+        : null
+      : undefined;
+
   const activeStudent =
-    controlledStudent !== undefined ? controlledStudent : internalStudent;
+    resolvedControlledStudent !== undefined
+      ? resolvedControlledStudent
+      : internalStudent
+        ? liveStudents.find((s) => s.id === internalStudent.id) ??
+          internalStudent
+        : null;
 
   const [studyStreak, setStudyStreak] = useState<StudyStreakRecord | null>(null);
   const [activeTab, setActiveTab] = useState<PortalTab>('attendance');
@@ -86,6 +123,20 @@ export default function StudentPortal({
   const [pinInput, setPinInput] = useState('6697');
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  useEffect(() => {
+    return subscribeAppDb((updatedDb) => {
+      setStoreSnapshot(updatedDb);
+      setInternalStudent((prev) => {
+        if (!prev) return null;
+        return (
+          updatedDb.students.find(
+            (s) => s.id.trim().toUpperCase() === prev.id.trim().toUpperCase()
+          ) ?? null
+        );
+      });
+    });
+  }, []);
 
   useEffect(() => {
     if (activeStudent) {
@@ -106,74 +157,46 @@ export default function StudentPortal({
     setActiveTab('attendance');
   };
 
-  const performServerLogin = async (
-    studentId: string,
+  const performLocalLogin = (
+    studentIdOrRoll: string,
     pin: string,
-    fallbackDemo?: StudentProfile
+    requirePin = false
   ) => {
     setIsLoggingIn(true);
     setLoginError('');
 
-    try {
-      const response = await fetch('/api/student-portal/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId, pin }),
-      });
+    const result = verifyStudentLocally(studentIdOrRoll, pin, { requirePin });
+    setIsLoggingIn(false);
 
-      const data = (await response.json()) as {
-        student?: StudentProfile;
-        studentToken?: string;
-        error?: string;
-      };
-
-      if (!response.ok || !data.student) {
-        if (fallbackDemo && response.status >= 500) {
-          activateStudentSession(fallbackDemo, null);
-          return;
-        }
-        setLoginError(
-          data.error ||
-            'সঠিক স্টুডেন্ট আইডি ও পিন দিন অথবা নিচের ডেমো প্রোফাইলগুলোর যেকোনো একটি নির্বাচন করুন।'
-        );
-        return;
-      }
-
-      activateStudentSession(data.student, data.studentToken ?? null);
-    } catch {
-      if (fallbackDemo) {
-        activateStudentSession(fallbackDemo, null);
-        return;
-      }
-      setLoginError(
-        'লগইন যাচাই করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
-      );
-    } finally {
-      setIsLoggingIn(false);
+    if (!result.ok) {
+      setLoginError(result.error);
+      return;
     }
+
+    activateStudentSession(result.student, result.studentToken);
   };
 
-  const handleLoginSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleLoginSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isLoggingIn) return;
 
-    const cleanedId = studentIdInput.trim().toUpperCase();
+    const cleanedId = studentIdInput.trim();
     const cleanedPin = pinInput.trim();
-    if (!cleanedId || !cleanedPin) {
+    if (!cleanedId) {
       setLoginError(
-        'সঠিক স্টুডেন্ট আইডি ও পিন দিন অথবা নিচের ডেমো প্রোফাইলগুলোর যেকোনো একটি নির্বাচন করুন।'
+        'সঠিক স্টুডেন্ট আইডি বা রোল নম্বর দিন অথবা নিচের ডেমো প্রোফাইলগুলোর যেকোনো একটি নির্বাচন করুন।'
       );
       return;
     }
 
-    await performServerLogin(cleanedId, cleanedPin);
+    performLocalLogin(cleanedId, cleanedPin, false);
   };
 
-  const handleDemoSelect = async (student: StudentProfile) => {
+  const handleDemoSelect = (student: StudentProfile) => {
     if (isLoggingIn) return;
     setStudentIdInput(student.id);
     setPinInput(student.pin);
-    await performServerLogin(student.id, student.pin, student);
+    performLocalLogin(student.id, student.pin, false);
   };
 
   const handleLogout = () => {
@@ -222,8 +245,8 @@ export default function StudentPortal({
           <div className="lg:col-span-6">
             <div className="border-b border-[#F4F4F5]/10 pb-4">
               <h3 className="text-xl font-bold text-[#F4F4F5]">শিক্ষার্থী পোর্টাল লগইন</h3>
-              <p className="mt-1 text-sm text-[#F4F4F5]/65">
-                আপনার নির্ধারিত স্টুডেন্ট আইডি ও ৪ ডিজিটের পিন নম্বর প্রবেশ করান।
+                <p className="mt-1 text-sm text-[#F4F4F5]/65">
+                আপনার নির্ধারিত স্টুডেন্ট আইডি অথবা রোল নম্বর ও ৪ ডিজিটের পিন দিয়ে প্রবেশ করুন।
               </p>
             </div>
 
@@ -233,7 +256,7 @@ export default function StudentPortal({
                   htmlFor="portal-student-id"
                   className="mb-1.5 block text-sm font-semibold text-[#F4F4F5]"
                 >
-                  স্টুডেন্ট আইডি (Student ID)
+                  স্টুডেন্ট আইডি বা রোল নম্বর (Student ID / Roll)
                 </label>
                 <div className="relative">
                   <User
@@ -248,7 +271,7 @@ export default function StudentPortal({
                       setStudentIdInput(e.target.value);
                       if (loginError) setLoginError('');
                     }}
-                    placeholder="SECC-2026-101"
+                    placeholder="SECC-2026-101 অথবা রোল ১০১"
                     className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#111113] py-3 pr-4 pl-10 font-mono text-sm text-[#F4F4F5] placeholder:text-[#F4F4F5]/35 focus:border-[#F59E0B] focus:outline-none"
                   />
                 </div>
@@ -259,7 +282,7 @@ export default function StudentPortal({
                   htmlFor="portal-pin"
                   className="mb-1.5 block text-sm font-semibold text-[#F4F4F5]"
                 >
-                  পিন নম্বর (PIN)
+                  পিন নম্বর (PIN · শুধু রোল/আইডি দিয়ে খুঁজতে খালি রাখতে পারেন)
                 </label>
                 <div className="relative">
                   <KeyRound
@@ -275,7 +298,7 @@ export default function StudentPortal({
                       setPinInput(e.target.value);
                       if (loginError) setLoginError('');
                     }}
-                    placeholder="৪ ডিজিটের পিন"
+                    placeholder="৪ ডিজিটের পিন (ঐচ্ছিক)"
                     className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#111113] py-3 pr-4 pl-10 font-mono text-sm text-[#F4F4F5] placeholder:text-[#F4F4F5]/35 focus:border-[#F59E0B] focus:outline-none"
                   />
                 </div>
@@ -313,7 +336,7 @@ export default function StudentPortal({
               </p>
 
               <div className="mt-5 space-y-3">
-                {DEMO_STUDENTS.map((student) => (
+                {demoList.map((student) => (
                   <button
                     key={student.id}
                     type="button"
@@ -329,7 +352,7 @@ export default function StudentPortal({
                         <span className="font-mono text-xs text-[#F59E0B]">{student.batch}</span>
                       </div>
                       <div className="mt-1 font-mono text-xs text-[#F4F4F5]/60 tabular-nums">
-                        ID: {student.id} · PIN: {student.pin}
+                        ID: {student.id} · রোল: {student.rollNo} · PIN: {student.pin}
                       </div>
                     </div>
                     <span className="shrink-0 font-mono text-xs font-bold text-[#F59E0B]">
@@ -401,8 +424,19 @@ export default function StudentPortal({
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-2">
-                {DEMO_STUDENTS.map((s) => (
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-[2px] border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                    (activeStudent.feeStatus ?? 'Paid') === 'Paid'
+                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                      : 'border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#F59E0B]'
+                  }`}
+                >
+                  {(activeStudent.feeStatus ?? 'Paid') === 'Paid'
+                    ? 'টিউশন ফি: পরিশোধিত'
+                    : `বকেয়া: ${toBengaliDigits(activeStudent.dueAmount ?? activeStudent.monthlyFeeAmount ?? 0)} ৳`}
+                </span>
+                {demoList.map((s) => (
                   <button
                     key={s.id}
                     type="button"
@@ -574,6 +608,32 @@ export default function StudentPortal({
               >
                 পরীক্ষার অগ্রগতি ({toBengaliDigits(activeStudent.exams.length)})
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'payments'}
+                onClick={() => setActiveTab('payments')}
+                className={`min-h-[36px] rounded-[2px] px-4 py-1.5 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'payments'
+                    ? 'bg-[#F59E0B] text-[#111113]'
+                    : 'text-[#F4F4F5]/75 hover:text-[#F4F4F5]'
+                }`}
+              >
+                পেমেন্ট ও বকেয়া ({toBengaliDigits((activeStudent.paymentHistory ?? []).length)})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'notices'}
+                onClick={() => setActiveTab('notices')}
+                className={`min-h-[36px] rounded-[2px] px-4 py-1.5 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'notices'
+                    ? 'bg-[#F59E0B] text-[#111113]'
+                    : 'text-[#F4F4F5]/75 hover:text-[#F4F4F5]'
+                }`}
+              >
+                নোটিশ বোর্ড ({toBengaliDigits(liveNotices.length)})
+              </button>
             </div>
           </div>
 
@@ -730,6 +790,158 @@ export default function StudentPortal({
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {activeTab === 'payments' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="rounded-[6px] border border-[#F4F4F5]/12 bg-[#111113] p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.1em] text-[#F59E0B]">
+                        পেমেন্ট অবস্থা
+                      </span>
+                      <Banknote className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+                    </div>
+                    <div
+                      className={`mt-2 font-display text-2xl font-bold ${
+                        (activeStudent.feeStatus ?? 'Paid') === 'Paid'
+                          ? 'text-emerald-400'
+                          : 'text-[#F59E0B]'
+                      }`}
+                    >
+                      {(activeStudent.feeStatus ?? 'Paid') === 'Paid'
+                        ? 'Paid (পরিশোধিত)'
+                        : activeStudent.feeStatus === 'Partial'
+                          ? 'Partial (আংশিক)'
+                          : 'Due (বকেয়া)'}
+                    </div>
+                  </div>
+                  <div className="rounded-[6px] border border-[#F4F4F5]/12 bg-[#111113] p-4">
+                    <span className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.1em] text-[#F59E0B]">
+                      মাসিক ফি · সর্বশেষ মাস
+                    </span>
+                    <div className="mt-2 font-display text-2xl font-bold text-[#F4F4F5] tabular-nums">
+                      {toBengaliDigits(activeStudent.monthlyFeeAmount ?? 1000)} ৳
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#F4F4F5]/60">
+                      {activeStudent.lastPaymentMonth || 'চলতি মাস'}
+                    </p>
+                  </div>
+                  <div className="rounded-[6px] border border-[#F4F4F5]/12 bg-[#111113] p-4">
+                    <span className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.1em] text-[#F59E0B]">
+                      মোট বকেয়া (Due)
+                    </span>
+                    <div
+                      className={`mt-2 font-display text-2xl font-bold tabular-nums ${
+                        (activeStudent.dueAmount ?? 0) > 0
+                          ? 'text-red-400'
+                          : 'text-emerald-400'
+                      }`}
+                    >
+                      {toBengaliDigits(activeStudent.dueAmount ?? 0)} ৳
+                    </div>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#F4F4F5]/12 font-mono text-xs uppercase tracking-[0.08em] text-[#F59E0B]">
+                        <th className="py-3 pr-4 font-bold">মাস ও তারিখ</th>
+                        <th className="py-3 pr-4 font-bold">মাধ্যম</th>
+                        <th className="py-3 pr-4 font-bold">পরিমাণ</th>
+                        <th className="py-3 text-right font-bold">অবস্থা</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F4F4F5]/10">
+                      {(activeStudent.paymentHistory ?? []).length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="py-6 text-center text-xs text-[#F4F4F5]/55"
+                          >
+                            এখনো কোনো পেমেন্ট লেনদেন রেকর্ড করা হয়নি।
+                          </td>
+                        </tr>
+                      ) : (
+                        (activeStudent.paymentHistory ?? []).map((pay) => (
+                          <tr key={pay.id}>
+                            <td className="py-3.5 pr-4">
+                              <div className="font-semibold text-[#F4F4F5]">{pay.month}</div>
+                              <div className="text-xs text-[#F4F4F5]/55">{pay.paidDate}</div>
+                            </td>
+                            <td className="py-3.5 pr-4 text-xs text-[#F4F4F5]/80">
+                              <div>{pay.method}</div>
+                              {pay.note && (
+                                <div className="mt-0.5 text-[11px] text-[#F4F4F5]/55">
+                                  {pay.note}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3.5 pr-4 font-mono font-bold text-[#F59E0B] tabular-nums">
+                              {toBengaliDigits(pay.amount)} ৳
+                            </td>
+                            <td className="py-3.5 text-right font-mono text-xs font-bold">
+                              <span
+                                className={
+                                  pay.status === 'Paid'
+                                    ? 'text-emerald-400'
+                                    : pay.status === 'Partial'
+                                      ? 'text-[#F59E0B]'
+                                      : 'text-red-400'
+                                }
+                              >
+                                {pay.status === 'Paid'
+                                  ? 'পরিশোধিত'
+                                  : pay.status === 'Partial'
+                                    ? 'আংশিক'
+                                    : 'বকেয়া'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'notices' && (
+              <div className="space-y-3">
+                {liveNotices.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[#F4F4F5]/55">
+                    বর্তমানে কোনো সক্রিয় নোটিশ নেই।
+                  </p>
+                ) : (
+                  liveNotices.map((notice) => (
+                    <div
+                      key={notice.id}
+                      className="rounded-[6px] border border-[#F4F4F5]/12 bg-[#111113] p-4"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#F59E0B]">
+                        <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{notice.categoryLabel}</span>
+                        <span className="text-[#F4F4F5]/35">·</span>
+                        <span className="text-[#F4F4F5]/65">{notice.date}</span>
+                        <span className="text-[#F4F4F5]/35">·</span>
+                        <span className="text-[#F4F4F5]/65">{notice.audience}</span>
+                      </div>
+                      <h4 className="mt-1.5 text-sm font-bold text-[#F4F4F5]">
+                        {notice.title}
+                      </h4>
+                      <p className="mt-1 text-xs leading-relaxed text-[#F4F4F5]/75">
+                        {notice.summary}
+                      </p>
+                      {notice.schedule && (
+                        <p className="mt-2 font-mono text-[11px] text-emerald-400">
+                          কার্যকর: {notice.schedule}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>

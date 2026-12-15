@@ -22,7 +22,10 @@ import {
   type ResourceCategory,
 } from '../constants/resourcesData';
 import { DEMO_STUDENTS, type StudentProfile } from '../constants/studentPortalData';
-import type { SecureWatermarkStamp } from '../types/coaching';
+import {
+  createLocalWatermarkStamp,
+  verifyStudentLocally,
+} from '../utils/appDb';
 import { downloadResourcePdf } from '../utils/generateResourcePdf';
 
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -131,49 +134,27 @@ export default function ResourceLibrary({
 
   const executeWatermarkedDownload = async (
     resource: LectureResource,
-    token: string
+    studentOverride?: StudentProfile
   ) => {
+    const resolvedStudent = studentOverride ?? activeStudent;
+    if (!resolvedStudent) {
+      setPendingDownloadResource(resource);
+      setVerifyError('');
+      setVerifyModalOpen(true);
+      return;
+    }
+
     setDownloadError(null);
     setDownloadingId(resource.id);
     try {
-      const stampRes = await fetch('/api/resources/watermark-stamp', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ resourceId: resource.id }),
-      });
+      const stamp = createLocalWatermarkStamp(resolvedStudent, resource.id);
 
-      const stampData = (await stampRes.json()) as {
-        stamp?: SecureWatermarkStamp;
-        error?: string;
-      };
-
-      if (stampRes.status === 401) {
-        onStudentSessionChange?.(null, null);
-        setPendingDownloadResource(resource);
-        setVerifyModalOpen(true);
-        setVerifyError(
-          stampData.error ||
-            'শিক্ষার্থী যাচাই সেশন মেয়াদোত্তীর্ণ হয়েছে। অনুগ্রহ করে পুনরায় আইডি ও পিন দিন।'
-        );
-        return;
-      }
-
-      if (!stampRes.ok || !stampData.stamp) {
-        setDownloadError(
-          stampData.error || 'সুরক্ষিত ওয়াটারমার্ক তৈরি করতে সমস্যা হয়েছে।'
-        );
-        return;
-      }
-
-      await downloadResourcePdf(resource, stampData.stamp);
+      await downloadResourcePdf(resource, stamp);
       setDownloadedInfo({
         id: resource.id,
-        code: stampData.stamp.verificationCode,
-        studentName: stampData.stamp.studentName,
-        rollNo: stampData.stamp.rollNo,
+        code: stamp.verificationCode,
+        studentName: stamp.studentName,
+        rollNo: stamp.rollNo,
       });
 
       window.setTimeout(() => {
@@ -193,14 +174,14 @@ export default function ResourceLibrary({
       return;
     }
 
-    if (!activeStudent || !studentToken) {
+    if (!activeStudent) {
       setPendingDownloadResource(resource);
       setVerifyError('');
       setVerifyModalOpen(true);
       return;
     }
 
-    await executeWatermarkedDownload(resource, studentToken);
+    await executeWatermarkedDownload(resource, activeStudent);
   };
 
   const handleVerifyStudent = async (
@@ -208,7 +189,7 @@ export default function ResourceLibrary({
     pinToVerify: string
   ) => {
     if (verifyingStudent) return;
-    const cleanedId = studentIdToVerify.trim().toUpperCase();
+    const cleanedId = studentIdToVerify.trim();
     const cleanedPin = pinToVerify.trim();
 
     if (!cleanedId || !cleanedPin) {
@@ -220,36 +201,23 @@ export default function ResourceLibrary({
     setVerifyError('');
 
     try {
-      const response = await fetch('/api/student-portal/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId: cleanedId, pin: cleanedPin }),
+      const result = verifyStudentLocally(cleanedId, cleanedPin, {
+        requirePin: true,
       });
 
-      const data = (await response.json()) as {
-        student?: StudentProfile;
-        studentToken?: string;
-        error?: string;
-      };
-
-      if (!response.ok || !data.student || !data.studentToken) {
-        setVerifyError(
-          data.error ||
-            'সঠিক স্টুডেন্ট আইডি ও পিন দিন অথবা নিচের ডেমো প্রোফাইল নির্বাচন করুন।'
-        );
+      if (!result.ok) {
+        setVerifyError(result.error);
         return;
       }
 
-      onStudentSessionChange?.(data.student, data.studentToken);
+      onStudentSessionChange?.(result.student, result.studentToken);
       setVerifyModalOpen(false);
 
       const targetResource = pendingDownloadResource;
       setPendingDownloadResource(null);
       if (targetResource) {
-        await executeWatermarkedDownload(targetResource, data.studentToken);
+        await executeWatermarkedDownload(targetResource, result.student);
       }
-    } catch {
-      setVerifyError('সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।');
     } finally {
       setVerifyingStudent(false);
     }

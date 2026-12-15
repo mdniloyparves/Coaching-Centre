@@ -24,7 +24,12 @@ import {
 } from 'lucide-react';
 import type { LectureResource, ResourceCategory } from '../constants/resourcesData';
 import type { ModelTestItem, ScheduleBatchFilter } from '../constants/scheduleData';
-import type { ExamProgressRecord, StudentProfile } from '../constants/studentPortalData';
+import type {
+  ExamProgressRecord,
+  FeeStatus,
+  StudentPaymentRecord,
+  StudentProfile,
+} from '../constants/studentPortalData';
 import {
   BATCH_TIME_OPTIONS,
   STUDY_MODE_OPTIONS,
@@ -43,6 +48,31 @@ import type {
   SmsSettings,
   WatermarkSettings,
 } from '../types/coaching';
+import {
+  adminAddResource,
+  adminDeleteAdmission,
+  adminDeleteExam,
+  adminDeleteNotice,
+  adminDeleteResource,
+  adminDeleteStudent,
+  adminSaveExam,
+  adminSaveFeeTier,
+  adminSaveNotice,
+  adminSaveSmsSettings,
+  adminSaveStudent,
+  adminSaveWatermarkSettings,
+  adminSendManualSms,
+  adminUpdateAdmissionStatus,
+  buildPublicRosterFromDb,
+  formatBengaliDate,
+  getAdminAuthStatus,
+  getData,
+  setupAdminPasswordLocally,
+  subscribeAppDb,
+  toPublicSiteData,
+  verifyAdminPasswordLocally,
+  type AppDatabase,
+} from '../utils/appDb';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -209,6 +239,11 @@ export default function AdminPanelModal({
     totalClasses: string;
     assignmentAvgPercent: string;
     examDelta: string;
+    feeStatus: FeeStatus;
+    monthlyFeeAmount: string;
+    dueAmount: string;
+    lastPaymentMonth: string;
+    paymentHistory: StudentPaymentRecord[];
     exams: ExamProgressRecord[];
   }>({
     id: '',
@@ -225,6 +260,11 @@ export default function AdminPanelModal({
     totalClasses: '20',
     assignmentAvgPercent: '88',
     examDelta: '+৫ নম্বর উন্নতি',
+    feeStatus: 'Paid',
+    monthlyFeeAmount: '1000',
+    dueAmount: '0',
+    lastPaymentMonth: 'ডিসেম্বর ২০২৬',
+    paymentHistory: [],
     exams: [],
   });
 
@@ -280,46 +320,53 @@ export default function AdminPanelModal({
     setFeeDrafts(map);
   };
 
-  const fetchDashboard = async (token: string) => {
+  const buildPayloadFromDb = (db: AppDatabase): AdminDashboardPayload => ({
+    admissions: db.admissions,
+    notices: db.notices,
+    modelTests: db.modelTests,
+    students: db.students,
+    publicRoster: buildPublicRosterFromDb(db),
+    resources: db.resources,
+    tuitionFees: db.tuitionFees,
+    watermarkSettings: db.watermarkSettings,
+    smsSettings: db.smsSettings,
+    smsLogs: db.smsLogs,
+    smsGatewayStatus: {
+      configured: false,
+      providerLabel: 'Local Browser SMS Preview (SMS App Ready)',
+    },
+  });
+
+  const applyDbToDashboard = (db: AppDatabase, syncFees = true) => {
+    const payload = buildPayloadFromDb(db);
+    setDashboard(payload);
+    if (syncFees) {
+      initFeeDrafts(payload.tuitionFees);
+    }
+    if (payload.watermarkSettings) {
+      setWatermarkDraft({
+        customText:
+          payload.watermarkSettings.customText ||
+          'SPECIAL ENGLISH COACHING CENTRE',
+        opacity: payload.watermarkSettings.opacity ?? 0.11,
+      });
+    }
+    if (payload.smsSettings) {
+      setSmsDraft({
+        enabledOnApproval: payload.smsSettings.enabledOnApproval,
+        sendToGuardian: payload.smsSettings.sendToGuardian,
+        messageTemplate:
+          payload.smsSettings.messageTemplate || DEFAULT_SMS_TEMPLATE,
+      });
+    }
+    onSiteDataChange(toPublicSiteData(db));
+    return payload;
+  };
+
+  const fetchDashboard = (_token: string) => {
     setLoadingDashboard(true);
     try {
-      const res = await fetch('/api/admin/dashboard', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        setAdminToken(null);
-        setDashboard(null);
-        setAuthError('সেশন মেয়াদোত্তীর্ণ হয়েছে। পুনরায় পাসওয়ার্ড দিয়ে লগইন করুন।');
-        return;
-      }
-      const data = (await res.json()) as AdminDashboardPayload & {
-        error?: string;
-      };
-      if (!res.ok) {
-        showStatus('error', data.error || 'ড্যাশবোর্ড লোড করা যায়নি।');
-        return;
-      }
-      setDashboard(data);
-      initFeeDrafts(data.tuitionFees);
-      if (data.watermarkSettings) {
-        setWatermarkDraft({
-          customText:
-            data.watermarkSettings.customText ||
-            'SPECIAL ENGLISH COACHING CENTRE',
-          opacity: data.watermarkSettings.opacity ?? 0.11,
-        });
-      }
-      if (data.smsSettings) {
-        setSmsDraft({
-          enabledOnApproval: data.smsSettings.enabledOnApproval,
-          sendToGuardian: data.smsSettings.sendToGuardian,
-          messageTemplate:
-            data.smsSettings.messageTemplate || DEFAULT_SMS_TEMPLATE,
-        });
-      }
-      syncPublicData(data);
-    } catch {
-      showStatus('error', 'সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।');
+      applyDbToDashboard(getData());
     } finally {
       setLoadingDashboard(false);
     }
@@ -340,23 +387,24 @@ export default function AdminPanelModal({
     } else {
       setCheckingAuth(true);
       setAuthError('');
-      fetch('/api/admin/auth-status')
-        .then((r) => r.json())
-        .then((status: { needsSetup?: boolean; usingEnvPassword?: boolean }) => {
-          setNeedsSetup(Boolean(status.needsSetup));
-          setUsingEnvPassword(Boolean(status.usingEnvPassword));
-        })
-        .catch(() => {
-          setAuthError('অ্যাডমিন সার্ভারের অবস্থা যাচাই করা যায়নি।');
-        })
-        .finally(() => setCheckingAuth(false));
+      const status = getAdminAuthStatus();
+      setNeedsSetup(Boolean(status.needsSetup));
+      setUsingEnvPassword(Boolean(status.usingEnvPassword));
+      setCheckingAuth(false);
     }
+
+    const unsubscribe = subscribeAppDb((updatedDb) => {
+      if (adminToken) {
+        applyDbToDashboard(updatedDb, false);
+      }
+    });
 
     return () => {
       window.removeEventListener('keydown', handleEsc);
+      unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, adminToken]);
 
   const handleAuthSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -382,26 +430,20 @@ export default function AdminPanelModal({
     setAuthError('');
 
     try {
-      const endpoint = needsSetup ? '/api/admin/setup' : '/api/admin/login';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordInput }),
-      });
+      const result = needsSetup
+        ? await setupAdminPasswordLocally(passwordInput)
+        : await verifyAdminPasswordLocally(passwordInput);
 
-      const data = (await res.json()) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'লগইন সফল হয়নি।');
+      if (!result.ok) {
+        setAuthError(result.error);
         return;
       }
 
-      setAdminToken(data.token);
+      setAdminToken(result.token);
       setNeedsSetup(false);
       setPasswordInput('');
       setConfirmPasswordInput('');
-      await fetchDashboard(data.token);
-    } catch {
-      setAuthError('সার্ভারের সাথে সংযোগ করা যায়নি।');
+      fetchDashboard(result.token);
     } finally {
       setAuthSubmitting(false);
     }
@@ -413,41 +455,6 @@ export default function AdminPanelModal({
     setBannerMessage(null);
     setPasswordInput('');
     setConfirmPasswordInput('');
-  };
-
-  const adminFetch = async <T,>(
-    url: string,
-    options: RequestInit
-  ): Promise<T | null> => {
-    if (!adminToken) return null;
-    setBusyAction(true);
-    setBannerMessage(null);
-    try {
-      const res = await fetch(url, {
-        ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-          ...(options.headers || {}),
-        },
-      });
-      if (res.status === 401) {
-        handleLogout();
-        setAuthError('অ্যাডমিন সেশন মেয়াদোত্তীর্ণ হয়েছে। পুনরায় লগইন করুন।');
-        return null;
-      }
-      const data = (await res.json()) as T & { error?: string };
-      if (!res.ok) {
-        showStatus('error', data.error || 'কাজটি সম্পন্ন করা যায়নি।');
-        return null;
-      }
-      return data;
-    } catch {
-      showStatus('error', 'সার্ভারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে।');
-      return null;
-    } finally {
-      setBusyAction(false);
-    }
   };
 
   // =========================================================================
@@ -488,107 +495,54 @@ export default function AdminPanelModal({
     };
   }, [dashboard]);
 
-  const handleAdmissionStatusChange = async (
+  const handleAdmissionStatusChange = (
     referenceId: string,
     status: AdmissionStatus
   ) => {
-    const res = await adminFetch<{
-      admissions: PersistedAdmission[];
-      students?: StudentProfile[];
-      publicRoster?: PublicRosterEntry[];
-      smsAlertLog?: SmsAlertLog | null;
-      smsLogs?: SmsAlertLog[];
-    }>(`/api/admin/admissions/${encodeURIComponent(referenceId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-    if (res && dashboard) {
-      const nextDashboard: AdminDashboardPayload = {
-        ...dashboard,
-        admissions: res.admissions,
-        students: res.students ?? dashboard.students,
-        publicRoster: res.publicRoster ?? dashboard.publicRoster,
-        smsLogs: res.smsLogs ?? dashboard.smsLogs,
-      };
-      setDashboard(nextDashboard);
-      syncPublicData(nextDashboard);
-      if (res.smsAlertLog) {
-        const recipientsStr = res.smsAlertLog.recipients.join(', ');
-        if (res.smsAlertLog.status === 'Sent') {
-          showStatus(
-            'success',
-            `${referenceId} Approved হয়েছে এবং ${recipientsStr} নম্বরে স্বয়ংক্রিয় SMS পাঠানো হয়েছে।`
-          );
-        } else if (res.smsAlertLog.status === 'Preview Logged') {
-          showStatus(
-            'success',
-            `${referenceId} Approved হয়েছে এবং স্বয়ংক্রিয় SMS প্রিভিউ লগ হয়েছে (${recipientsStr})।`
-          );
-        } else {
-          showStatus(
-            'error',
-            `${referenceId} Approved হয়েছে, তবে SMS পাঠানো ব্যর্থ হয়েছে: ${
-              res.smsAlertLog.errorDetail || 'গেটওয়ে ত্রুটি'
-            }`
-          );
-        }
-      } else {
-        showStatus('success', `${referenceId}-এর স্ট্যাটাস "${status}" হিসেবে সংরক্ষিত হয়েছে।`);
-      }
+    setBusyAction(true);
+    const res = adminUpdateAdmissionStatus(referenceId, status);
+    applyDbToDashboard(res.db, false);
+    setBusyAction(false);
+
+    if (res.smsAlertLog) {
+      const recipientsStr = res.smsAlertLog.recipients.join(', ');
+      showStatus(
+        'success',
+        `${referenceId} Approved হয়েছে, শিক্ষার্থী তালিকা আপডেট হয়েছে এবং SMS প্রিভিউ লগ হয়েছে (${recipientsStr})।`
+      );
+    } else if (status === 'Approved') {
+      showStatus(
+        'success',
+        `${referenceId} Approved হয়েছে এবং সক্রিয় শিক্ষার্থী তালিকায় যুক্ত হয়েছে।`
+      );
+    } else {
+      showStatus('success', `${referenceId}-এর স্ট্যাটাস "${status}" হিসেবে সংরক্ষিত হয়েছে।`);
     }
   };
 
-  const handleSendManualSms = async (referenceId: string) => {
-    const res = await adminFetch<{
-      admissions: PersistedAdmission[];
-      smsAlertLog?: SmsAlertLog;
-      smsLogs?: SmsAlertLog[];
-    }>(`/api/admin/admissions/${encodeURIComponent(referenceId)}/send-sms`, {
-      method: 'POST',
-    });
-    if (res && dashboard) {
-      setDashboard({
-        ...dashboard,
-        admissions: res.admissions,
-        smsLogs: res.smsLogs ?? dashboard.smsLogs,
-      });
-      if (res.smsAlertLog?.status === 'Sent') {
-        showStatus(
-          'success',
-          `${referenceId}-এর জন্য ${res.smsAlertLog.recipients.join(', ')} নম্বরে SMS পাঠানো হয়েছে।`
-        );
-      } else if (res.smsAlertLog?.status === 'Preview Logged') {
-        showStatus(
-          'success',
-          `${referenceId}-এর SMS প্রিভিউ লগে যুক্ত হয়েছে (${res.smsAlertLog.recipients.join(', ')})।`
-        );
-      } else {
-        showStatus(
-          'error',
-          `SMS পাঠানো ব্যর্থ হয়েছে: ${res.smsAlertLog?.errorDetail || 'গেটওয়ে ত্রুটি'}`
-        );
-      }
+  const handleSendManualSms = (referenceId: string) => {
+    setBusyAction(true);
+    const res = adminSendManualSms(referenceId);
+    applyDbToDashboard(res.db, false);
+    setBusyAction(false);
+
+    if (res.smsAlertLog) {
+      showStatus(
+        'success',
+        `${referenceId}-এর SMS প্রিভিউ লগে যুক্ত হয়েছে (${res.smsAlertLog.recipients.join(', ')})।`
+      );
+    } else {
+      showStatus('error', 'আবেদনটি খুঁজে পাওয়া যায়নি।');
     }
   };
 
-  const handleSaveSmsSettings = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveSmsSettings = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const res = await adminFetch<{
-      smsSettings: SmsSettings;
-      smsGatewayStatus: SmsGatewayStatus;
-    }>('/api/admin/sms-settings', {
-      method: 'PUT',
-      body: JSON.stringify(smsDraft),
-    });
-    if (res && dashboard) {
-      setDashboard({
-        ...dashboard,
-        smsSettings: res.smsSettings,
-        smsGatewayStatus: res.smsGatewayStatus,
-      });
-      setSmsDraft(res.smsSettings);
-      showStatus('success', 'স্বয়ংক্রিয় SMS অ্যালার্ট সেটিংস সংরক্ষিত হয়েছে।');
-    }
+    setBusyAction(true);
+    const db = adminSaveSmsSettings(smsDraft);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    showStatus('success', 'স্বয়ংক্রিয় SMS অ্যালার্ট সেটিংস সংরক্ষিত হয়েছে।');
   };
 
   const buildNativeSmsHref = (phone: string, body: string): string => {
@@ -623,25 +577,12 @@ export default function AdminPanelModal({
       );
   }, [smsDraft.messageTemplate, dashboard?.admissions]);
 
-  const handleDeleteAdmission = async (referenceId: string) => {
-    const res = await adminFetch<{
-      admissions: PersistedAdmission[];
-      students?: StudentProfile[];
-      publicRoster?: PublicRosterEntry[];
-    }>(`/api/admin/admissions/${encodeURIComponent(referenceId)}`, {
-      method: 'DELETE',
-    });
-    if (res && dashboard) {
-      const nextDashboard: AdminDashboardPayload = {
-        ...dashboard,
-        admissions: res.admissions,
-        students: res.students ?? dashboard.students,
-        publicRoster: res.publicRoster ?? dashboard.publicRoster,
-      };
-      setDashboard(nextDashboard);
-      syncPublicData(nextDashboard);
-      showStatus('success', `${referenceId} আবেদনটি মুছে ফেলা হয়েছে।`);
-    }
+  const handleDeleteAdmission = (referenceId: string) => {
+    setBusyAction(true);
+    const db = adminDeleteAdmission(referenceId);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    showStatus('success', `${referenceId} আবেদনটি মুছে ফেলা হয়েছে।`);
   };
 
   const handleExportAdmissionsCsv = () => {
@@ -709,41 +650,27 @@ export default function AdminPanelModal({
     });
   };
 
-  const handleSaveNotice = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveNotice = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const url = editingNoticeId
-      ? `/api/admin/notices/${encodeURIComponent(editingNoticeId)}`
-      : '/api/admin/notices';
-    const method = editingNoticeId ? 'PUT' : 'POST';
-
-    const res = await adminFetch<{ notices: NoticeItem[] }>(url, {
-      method,
-      body: JSON.stringify(noticeForm),
-    });
-    if (res && dashboard) {
-      const next = { ...dashboard, notices: res.notices };
-      setDashboard(next);
-      syncPublicData(next);
-      resetNoticeForm();
-      showStatus(
-        'success',
-        editingNoticeId ? 'নোটিশ সফলভাবে আপডেট হয়েছে।' : 'নতুন নোটিশ প্রকাশ করা হয়েছে।'
-      );
-    }
+    setBusyAction(true);
+    const db = adminSaveNotice(noticeForm, editingNoticeId);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    const wasEditing = Boolean(editingNoticeId);
+    resetNoticeForm();
+    showStatus(
+      'success',
+      wasEditing ? 'নোটিশ সফলভাবে আপডেট হয়েছে।' : 'নতুন নোটিশ প্রকাশ করা হয়েছে।'
+    );
   };
 
-  const handleDeleteNotice = async (id: string) => {
-    const res = await adminFetch<{ notices: NoticeItem[] }>(
-      `/api/admin/notices/${encodeURIComponent(id)}`,
-      { method: 'DELETE' }
-    );
-    if (res && dashboard) {
-      const next = { ...dashboard, notices: res.notices };
-      setDashboard(next);
-      syncPublicData(next);
-      if (editingNoticeId === id) resetNoticeForm();
-      showStatus('success', 'নোটিশটি মুছে ফেলা হয়েছে।');
-    }
+  const handleDeleteNotice = (id: string) => {
+    setBusyAction(true);
+    const db = adminDeleteNotice(id);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    if (editingNoticeId === id) resetNoticeForm();
+    showStatus('success', 'নোটিশটি মুছে ফেলা হয়েছে।');
   };
 
   const resetExamForm = () => {
@@ -757,43 +684,29 @@ export default function AdminPanelModal({
     });
   };
 
-  const handleSaveExam = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveExam = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const url = editingExamId
-      ? `/api/admin/exams/${encodeURIComponent(editingExamId)}`
-      : '/api/admin/exams';
-    const method = editingExamId ? 'PUT' : 'POST';
-
-    const res = await adminFetch<{ modelTests: ModelTestItem[] }>(url, {
-      method,
-      body: JSON.stringify(examForm),
-    });
-    if (res && dashboard) {
-      const next = { ...dashboard, modelTests: res.modelTests };
-      setDashboard(next);
-      syncPublicData(next);
-      resetExamForm();
-      showStatus(
-        'success',
-        editingExamId
-          ? 'পরীক্ষার সময়সূচি আপডেট হয়েছে।'
-          : 'নতুন মডেল টেস্ট সূচি যুক্ত হয়েছে।'
-      );
-    }
+    setBusyAction(true);
+    const db = adminSaveExam(examForm, editingExamId);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    const wasEditing = Boolean(editingExamId);
+    resetExamForm();
+    showStatus(
+      'success',
+      wasEditing
+        ? 'পরীক্ষার সময়সূচি আপডেট হয়েছে।'
+        : 'নতুন মডেল টেস্ট সূচি যুক্ত হয়েছে।'
+    );
   };
 
-  const handleDeleteExam = async (id: string) => {
-    const res = await adminFetch<{ modelTests: ModelTestItem[] }>(
-      `/api/admin/exams/${encodeURIComponent(id)}`,
-      { method: 'DELETE' }
-    );
-    if (res && dashboard) {
-      const next = { ...dashboard, modelTests: res.modelTests };
-      setDashboard(next);
-      syncPublicData(next);
-      if (editingExamId === id) resetExamForm();
-      showStatus('success', 'পরীক্ষার সূচি মুছে ফেলা হয়েছে।');
-    }
+  const handleDeleteExam = (id: string) => {
+    setBusyAction(true);
+    const db = adminDeleteExam(id);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    if (editingExamId === id) resetExamForm();
+    showStatus('success', 'পরীক্ষার সূচি মুছে ফেলা হয়েছে।');
   };
 
   // =========================================================================
@@ -817,6 +730,11 @@ export default function AdminPanelModal({
       totalClasses: '20',
       assignmentAvgPercent: '88',
       examDelta: '+৫ নম্বর উন্নতি',
+      feeStatus: 'Paid',
+      monthlyFeeAmount: '1000',
+      dueAmount: '0',
+      lastPaymentMonth: 'ডিসেম্বর ২০২৬',
+      paymentHistory: [],
       exams: [
         {
           id: `ex-${Date.now()}`,
@@ -856,8 +774,36 @@ export default function AdminPanelModal({
       totalClasses: String(student.totalClasses),
       assignmentAvgPercent: String(student.assignmentAvgPercent),
       examDelta: student.examDelta,
+      feeStatus: student.feeStatus ?? 'Paid',
+      monthlyFeeAmount: String(student.monthlyFeeAmount ?? 1000),
+      dueAmount: String(student.dueAmount ?? 0),
+      lastPaymentMonth: student.lastPaymentMonth ?? 'ডিসেম্বর ২০২৬',
+      paymentHistory: (student.paymentHistory ?? []).map((p) => ({ ...p })),
       exams: student.exams.map((ex) => ({ ...ex })),
     });
+  };
+
+  const handleAddPaymentRow = () => {
+    const amount = Number(studentForm.monthlyFeeAmount) || 1000;
+    const todayLabel = formatBengaliDate(new Date());
+    setStudentForm((prev) => ({
+      ...prev,
+      feeStatus: 'Paid',
+      dueAmount: '0',
+      lastPaymentMonth: todayLabel,
+      paymentHistory: [
+        {
+          id: `pay-${Date.now()}`,
+          month: prev.lastPaymentMonth.trim() || 'বর্তমান মাস',
+          amount,
+          method: 'অফিস ক্যাশ রসিদ',
+          paidDate: todayLabel,
+          status: 'Paid',
+          note: 'মাসিক টিউশন ফি পরিশোধিত',
+        },
+        ...prev.paymentHistory,
+      ],
+    }));
   };
 
   const handleAddExamRow = () => {
@@ -897,12 +843,9 @@ export default function AdminPanelModal({
     }));
   };
 
-  const handleSaveStudent = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveStudent = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const url = editingStudentOrigId
-      ? `/api/admin/students/${encodeURIComponent(editingStudentOrigId)}`
-      : '/api/admin/students';
-    const method = editingStudentOrigId ? 'PUT' : 'POST';
+    setBusyAction(true);
 
     const payload = {
       id: studentForm.id.trim().toUpperCase(),
@@ -919,52 +862,39 @@ export default function AdminPanelModal({
       totalClasses: Number(studentForm.totalClasses) || 20,
       assignmentAvgPercent: Number(studentForm.assignmentAvgPercent) || 0,
       examDelta: studentForm.examDelta.trim(),
+      feeStatus: studentForm.feeStatus,
+      monthlyFeeAmount: Number(studentForm.monthlyFeeAmount) || 0,
+      dueAmount: studentForm.feeStatus === 'Paid' ? 0 : Number(studentForm.dueAmount) || 0,
+      lastPaymentMonth: studentForm.lastPaymentMonth.trim(),
+      paymentHistory: studentForm.paymentHistory,
       exams: studentForm.exams,
     };
 
-    const res = await adminFetch<{
-      students: StudentProfile[];
-      publicRoster?: PublicRosterEntry[];
-    }>(url, {
-      method,
-      body: JSON.stringify(payload),
-    });
-    if (res && dashboard) {
-      const nextDashboard: AdminDashboardPayload = {
-        ...dashboard,
-        students: res.students,
-        publicRoster: res.publicRoster ?? dashboard.publicRoster,
-      };
-      setDashboard(nextDashboard);
-      syncPublicData(nextDashboard);
-      showStatus(
-        'success',
-        editingStudentOrigId
-          ? `${payload.name} (${payload.id})-এর তথ্য আপডেট হয়েছে।`
-          : `নতুন শিক্ষার্থী ${payload.name} (${payload.id}) পোর্টালে যুক্ত হয়েছে।`
-      );
-      resetStudentForm();
+    const res = adminSaveStudent(payload, editingStudentOrigId);
+    setBusyAction(false);
+
+    if (!res.ok) {
+      showStatus('error', res.error);
+      return;
     }
+
+    applyDbToDashboard(res.db, false);
+    showStatus(
+      'success',
+      editingStudentOrigId
+        ? `${payload.name} (${payload.id})-এর তথ্য আপডেট হয়েছে।`
+        : `নতুন শিক্ষার্থী ${payload.name} (${payload.id}) পোর্টালে যুক্ত হয়েছে।`
+    );
+    resetStudentForm();
   };
 
-  const handleDeleteStudent = async (studentId: string) => {
-    const res = await adminFetch<{
-      students: StudentProfile[];
-      publicRoster?: PublicRosterEntry[];
-    }>(`/api/admin/students/${encodeURIComponent(studentId)}`, {
-      method: 'DELETE',
-    });
-    if (res && dashboard) {
-      const nextDashboard: AdminDashboardPayload = {
-        ...dashboard,
-        students: res.students,
-        publicRoster: res.publicRoster ?? dashboard.publicRoster,
-      };
-      setDashboard(nextDashboard);
-      syncPublicData(nextDashboard);
-      if (editingStudentOrigId === studentId) resetStudentForm();
-      showStatus('success', `${studentId} শিক্ষার্থী প্রোফাইল মুছে ফেলা হয়েছে।`);
-    }
+  const handleDeleteStudent = (studentId: string) => {
+    setBusyAction(true);
+    const db = adminDeleteStudent(studentId);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    if (editingStudentOrigId === studentId) resetStudentForm();
+    showStatus('success', `${studentId} শিক্ষার্থী প্রোফাইল মুছে ফেলা হয়েছে।`);
   };
 
   const filteredStudents = useMemo(() => {
@@ -975,6 +905,7 @@ export default function AdminPanelModal({
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.id.toLowerCase().includes(q) ||
+        s.rollNo.toLowerCase().includes(q) ||
         s.batch.toLowerCase().includes(q)
     );
   }, [dashboard, studentSearch]);
@@ -983,104 +914,71 @@ export default function AdminPanelModal({
   // TAB 4: LECTURE SHEETS & TUITION FEES HANDLERS
   // =========================================================================
 
-  const handleAddResource = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleAddResource = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const points = sheetForm.pointsText
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
 
-    const res = await adminFetch<{ resources: LectureResource[] }>(
-      '/api/admin/resources',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          category: sheetForm.category,
-          title: sheetForm.title,
-          subtitle: sheetForm.subtitle,
-          classLevel: sheetForm.classLevel,
-          chapterTag: sheetForm.chapterTag,
-          pagesLabel: sheetForm.pagesLabel,
-          summary: sheetForm.summary,
-          points,
-          examTip: sheetForm.examTip,
-        }),
-      }
-    );
+    setBusyAction(true);
+    const db = adminAddResource({
+      category: sheetForm.category,
+      title: sheetForm.title,
+      subtitle: sheetForm.subtitle,
+      classLevel: sheetForm.classLevel,
+      chapterTag: sheetForm.chapterTag,
+      pagesLabel: sheetForm.pagesLabel,
+      summary: sheetForm.summary,
+      points,
+      examTip: sheetForm.examTip,
+    });
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
 
-    if (res && dashboard) {
-      const next = { ...dashboard, resources: res.resources };
-      setDashboard(next);
-      syncPublicData(next);
-      setSheetForm({
-        category: 'hsc-english',
-        title: '',
-        subtitle: '',
-        classLevel: 'HSC 1st & 2nd Year',
-        chapterTag: 'Special Lecture Sheet',
-        pagesLabel: '১২ পৃষ্ঠা',
-        summary: '',
-        pointsText: '',
-        examTip: '',
-      });
-      showStatus('success', 'নতুন লেকচার শিট শিট লাইব্রেরিতে যুক্ত হয়েছে।');
-    }
+    setSheetForm({
+      category: 'hsc-english',
+      title: '',
+      subtitle: '',
+      classLevel: 'HSC 1st & 2nd Year',
+      chapterTag: 'Special Lecture Sheet',
+      pagesLabel: '১২ পৃষ্ঠা',
+      summary: '',
+      pointsText: '',
+      examTip: '',
+    });
+    showStatus('success', 'নতুন লেকচার শিট শিট লাইব্রেরিতে যুক্ত হয়েছে।');
   };
 
-  const handleDeleteResource = async (id: string) => {
-    const res = await adminFetch<{ resources: LectureResource[] }>(
-      `/api/admin/resources/${encodeURIComponent(id)}`,
-      { method: 'DELETE' }
-    );
-    if (res && dashboard) {
-      const next = { ...dashboard, resources: res.resources };
-      setDashboard(next);
-      syncPublicData(next);
-      showStatus('success', 'লেকচার শিটটি লাইব্রেরি থেকে সরানো হয়েছে।');
-    }
+  const handleDeleteResource = (id: string) => {
+    setBusyAction(true);
+    const db = adminDeleteResource(id);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    showStatus('success', 'লেকচার শিটটি লাইব্রেরি থেকে সরানো হয়েছে।');
   };
 
-  const handleSaveFeeTier = async (feeId: string) => {
+  const handleSaveFeeTier = (feeId: string) => {
     const draft = feeDrafts[feeId];
     if (!draft) return;
 
-    const res = await adminFetch<{ tuitionFees: FeeTier[] }>(
-      `/api/admin/fees/${encodeURIComponent(feeId)}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(draft),
-      }
-    );
-    if (res && dashboard) {
-      const next = { ...dashboard, tuitionFees: res.tuitionFees };
-      setDashboard(next);
-      initFeeDrafts(res.tuitionFees);
-      syncPublicData(next);
-      showStatus('success', `"${draft.title}" টিউশন ফি আপডেট হয়েছে।`);
-    }
+    setBusyAction(true);
+    const db = adminSaveFeeTier(feeId, draft);
+    applyDbToDashboard(db, true);
+    setBusyAction(false);
+    showStatus('success', `"${draft.title}" টিউশন ফি আপডেট হয়েছে।`);
   };
 
-  const handleSaveWatermarkSettings = async (
-    e: React.FormEvent<HTMLFormElement>
-  ) => {
+  const handleSaveWatermarkSettings = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const res = await adminFetch<{ watermarkSettings: WatermarkSettings }>(
-      '/api/admin/watermark-settings',
-      {
-        method: 'PUT',
-        body: JSON.stringify(watermarkDraft),
-      }
+    setBusyAction(true);
+    const db = adminSaveWatermarkSettings(watermarkDraft);
+    applyDbToDashboard(db, false);
+    setBusyAction(false);
+    showStatus(
+      'success',
+      'PDF ওয়াটারমার্ক টেক্সট ও স্বচ্ছতা (Opacity) সফলভাবে সংরক্ষিত হয়েছে।'
     );
-    if (res && dashboard) {
-      const next = { ...dashboard, watermarkSettings: res.watermarkSettings };
-      setDashboard(next);
-      setWatermarkDraft(res.watermarkSettings);
-      syncPublicData(next);
-      showStatus(
-        'success',
-        'PDF ওয়াটারমার্ক টেক্সট ও স্বচ্ছতা (Opacity) সফলভাবে সংরক্ষিত হয়েছে।'
-      );
-    }
   };
 
   if (!isOpen) return null;
@@ -1249,9 +1147,7 @@ export default function AdminPanelModal({
                   </button>
 
                   <p className="text-[11px] leading-relaxed text-[#F4F4F5]/55">
-                    {usingEnvPassword
-                      ? 'সার্ভার এনভায়রনমেন্ট (ADMIN_PASSWORD) থেকে পাসওয়ার্ড যাচাই সক্রিয় রয়েছে।'
-                      : 'টিপস: আপনি চাইলে Settings > Secrets-এ ADMIN_PASSWORD যোগ করেও অ্যাডমিন পাসওয়ার্ড নিয়ন্ত্রণ করতে পারেন।'}
+                    টিপস: আপনার অ্যাডমিন পাসওয়ার্ড ও সকল রেকর্ড এই ব্রাউজারে নিরাপদভাবে সংরক্ষিত থাকবে এবং স্টুডেন্ট পোর্টাল ও নোটিশ বোর্ডে তাৎক্ষণিক প্রতিফলিত হবে।
                   </p>
                 </form>
               )}
@@ -2361,7 +2257,17 @@ export default function AdminPanelModal({
                                 </h4>
                                 <p className="mt-1 font-mono text-[11px] text-[#F4F4F5]/65 tabular-nums">
                                   উপস্থিতি: {student.attendancePercent}% · পরীক্ষা গড়:{' '}
-                                  {student.examAvgScore}/100 ({student.exams.length}টি টেস্ট)
+                                  {student.examAvgScore}/100 · ফি:{' '}
+                                  <span
+                                    className={
+                                      (student.feeStatus ?? 'Paid') === 'Paid'
+                                        ? 'font-bold text-emerald-400'
+                                        : 'font-bold text-[#F59E0B]'
+                                    }
+                                  >
+                                    {student.feeStatus ?? 'Paid'}
+                                    {student.dueAmount ? ` (${student.dueAmount}৳ বকেয়া)` : ''}
+                                  </span>
                                 </p>
                               </div>
                               <div className="flex shrink-0 gap-1.5">
@@ -2666,6 +2572,102 @@ export default function AdminPanelModal({
                                 placeholder="+৮ নম্বর উন্নতি"
                                 className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#111113] px-3 py-2 text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
                               />
+                            </div>
+                          </div>
+
+                          {/* Tuition Fee & Payment Status Control */}
+                          <div className="space-y-3 rounded-[4px] border border-[#F4F4F5]/12 bg-[#111113] p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#F59E0B]">
+                                মাসিক ফি ও পেমেন্ট স্ট্যাটাস
+                              </span>
+                              <button
+                                type="button"
+                                onClick={handleAddPaymentRow}
+                                className="inline-flex items-center gap-1 rounded-[2px] border border-emerald-400/40 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
+                              >
+                                <Banknote className="h-3 w-3" aria-hidden="true" />
+                                <span>+ পেমেন্ট পরিশোধ রেকর্ড করুন</span>
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-[#F4F4F5]/75">
+                                  ফি স্ট্যাটাস
+                                </label>
+                                <select
+                                  value={studentForm.feeStatus}
+                                  onChange={(e) => {
+                                    const nextFeeStatus = e.target.value as FeeStatus;
+                                    setStudentForm({
+                                      ...studentForm,
+                                      feeStatus: nextFeeStatus,
+                                      dueAmount:
+                                        nextFeeStatus === 'Paid'
+                                          ? '0'
+                                          : studentForm.dueAmount === '0'
+                                            ? studentForm.monthlyFeeAmount
+                                            : studentForm.dueAmount,
+                                    });
+                                  }}
+                                  className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#18181B] px-2.5 py-2 font-mono text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                                >
+                                  <option value="Paid">Paid (পরিশোধিত)</option>
+                                  <option value="Due">Due (বকেয়া)</option>
+                                  <option value="Partial">Partial (আংশিক)</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-[#F4F4F5]/75">
+                                  মাসিক ফি (৳)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={studentForm.monthlyFeeAmount}
+                                  onChange={(e) =>
+                                    setStudentForm({
+                                      ...studentForm,
+                                      monthlyFeeAmount: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#18181B] px-3 py-2 font-mono text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-[#F4F4F5]/75">
+                                  বকেয়া পরিমাণ (৳)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={studentForm.dueAmount}
+                                  onChange={(e) =>
+                                    setStudentForm({
+                                      ...studentForm,
+                                      dueAmount: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#18181B] px-3 py-2 font-mono text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-[#F4F4F5]/75">
+                                  সর্বশেষ মাস
+                                </label>
+                                <input
+                                  type="text"
+                                  value={studentForm.lastPaymentMonth}
+                                  onChange={(e) =>
+                                    setStudentForm({
+                                      ...studentForm,
+                                      lastPaymentMonth: e.target.value,
+                                    })
+                                  }
+                                  placeholder="ডিসেম্বর ২০২৬"
+                                  className="w-full rounded-[4px] border border-[#F4F4F5]/15 bg-[#18181B] px-3 py-2 text-xs text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                                />
+                              </div>
                             </div>
                           </div>
 

@@ -24,6 +24,7 @@ import {
   type OnlinePaymentMethod,
   type StudyModeOption,
 } from '../types/admission';
+import { submitAdmissionLocally } from '../utils/appDb';
 
 interface AdmissionFormProps {
   preselectedBatch: BatchOption | '';
@@ -191,7 +192,7 @@ export default function AdmissionForm({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isSubmitting || !validate() || !batch || !batchTime) {
       return;
@@ -203,47 +204,30 @@ export default function AdmissionForm({
     setIsSubmitting(true);
     setSubmitError('');
 
-    try {
-      const response = await fetch('/api/admissions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentName: studentName.trim(),
-          batch,
-          studyMode,
-          paymentMethod: studyMode === 'Online Course' ? paymentMethod : undefined,
-          transactionId:
-            studyMode === 'Online Course' && paymentMethod !== 'Pay Later'
-              ? transactionId.trim() || undefined
-              : undefined,
-          mobile: normalizedMobile,
-          guardianMobile: normalizedGuardianMobile,
-          batchTime,
-          courseOption: defaultCourseOption,
-          institution: institution.trim(),
-        }),
-      });
+    const result = submitAdmissionLocally({
+      studentName: studentName.trim(),
+      batch,
+      studyMode,
+      paymentMethod: studyMode === 'Online Course' ? paymentMethod : undefined,
+      transactionId:
+        studyMode === 'Online Course' && paymentMethod !== 'Pay Later'
+          ? transactionId.trim() || undefined
+          : undefined,
+      mobile: normalizedMobile,
+      guardianMobile: normalizedGuardianMobile,
+      batchTime,
+      courseOption: defaultCourseOption,
+      institution: institution.trim(),
+    });
 
-      const data = (await response.json()) as {
-        admission?: AdmissionSubmission;
-        error?: string;
-      };
+    setIsSubmitting(false);
 
-      if (!response.ok || !data.admission) {
-        setSubmitError(
-          data.error || 'আবেদন জমা দেওয়া সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
-        );
-        return;
-      }
-
-      setSubmission(data.admission);
-    } catch {
-      setSubmitError(
-        'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।'
-      );
-    } finally {
-      setIsSubmitting(false);
+    if (!result.ok) {
+      setSubmitError(result.error);
+      return;
     }
+
+    setSubmission(result.submission);
   };
 
   const handleReset = () => {

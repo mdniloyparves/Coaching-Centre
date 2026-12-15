@@ -105,40 +105,59 @@ function pickSupportedRecorderMime(): string {
   return '';
 }
 
-function parseWavDurationSec(buffer: ArrayBuffer): number | null {
-  if (buffer.byteLength < 44) return null;
+function buildLocalIntroChimeWav(durationSec: number): ArrayBuffer {
+  const sampleRate = 22050;
+  const totalSamples = Math.max(1, Math.floor(durationSec * sampleRate));
+  const dataSize = totalSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
   const view = new DataView(buffer);
-  const riff = String.fromCharCode(
-    view.getUint8(0),
-    view.getUint8(1),
-    view.getUint8(2),
-    view.getUint8(3)
-  );
-  if (riff !== 'RIFF') return null;
 
-  const byteRate = view.getUint32(28, true);
-  if (!byteRate || byteRate <= 0) return null;
-
-  // Walk chunks to find 'data' chunk size accurately
-  let offset = 12;
-  while (offset + 8 <= buffer.byteLength) {
-    const chunkId = String.fromCharCode(
-      view.getUint8(offset),
-      view.getUint8(offset + 1),
-      view.getUint8(offset + 2),
-      view.getUint8(offset + 3)
-    );
-    const chunkSize = view.getUint32(offset + 4, true);
-    if (chunkId === 'data') {
-      const effectiveSize = Math.min(
-        chunkSize,
-        buffer.byteLength - (offset + 8)
-      );
-      return Math.max(1, effectiveSize / byteRate);
+  const writeStr = (pos: number, text: string) => {
+    for (let i = 0; i < text.length; i++) {
+      view.setUint8(pos + i, text.charCodeAt(i));
     }
-    offset += 8 + chunkSize + (chunkSize % 2);
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const chordNotes = [220, 277.18, 329.63, 440, 554.37, 659.25];
+  const sceneStepSec = durationSec / 4;
+
+  for (let i = 0; i < totalSamples; i++) {
+    const t = i / sampleRate;
+    const localInScene = t % sceneStepSec;
+    const chimeEnv = Math.exp(-localInScene * 2.1);
+    const padEnv =
+      Math.min(1, t / 0.6) * Math.min(1, Math.max(0, (durationSec - t) / 0.8));
+
+    const sceneIndex = Math.min(3, Math.floor(t / sceneStepSec));
+    const rootFreq = chordNotes[sceneIndex % chordNotes.length];
+    const fifthFreq = rootFreq * 1.5;
+    const chimeFreq = chordNotes[(sceneIndex + 2) % chordNotes.length];
+
+    const sample =
+      (Math.sin(2 * Math.PI * rootFreq * t) * 0.25 +
+        Math.sin(2 * Math.PI * fifthFreq * t) * 0.16 +
+        Math.sin(2 * Math.PI * chimeFreq * t) * 0.24 * chimeEnv) *
+      padEnv;
+
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + i * 2, Math.round(clamped * 22000), true);
   }
-  return null;
+
+  return buffer;
 }
 
 function drawIntroFrame(
@@ -414,32 +433,10 @@ export default function HeroIntroPlayer({
     }
 
     inflightFetchRef.current = (async () => {
-      const res = await fetch('/api/intro-voice.wav');
-      if (!res.ok) {
-        let errMessage = 'ভয়েস অডিও তৈরি করা সম্ভব হয়নি।';
-        try {
-          const data = (await res.json()) as { error?: string };
-          if (data.error) {
-            errMessage = data.error;
-          }
-        } catch {
-          // Ignore non-JSON error body
-        }
-        throw new Error(errMessage);
-      }
-
-      const arrayBuffer = await res.arrayBuffer();
-      if (arrayBuffer.byteLength < 100) {
-        throw new Error('ভয়েস অডিও ফাইলটি খালি পাওয়া গেছে।');
-      }
-
+      const arrayBuffer = buildLocalIntroChimeWav(DEFAULT_DURATION_SEC);
       const wavBlob = new Blob([arrayBuffer], { type: 'audio/wav' });
       const objectUrl = URL.createObjectURL(wavBlob);
-      const parsedDuration = parseWavDurationSec(arrayBuffer);
-      const finalDuration =
-        parsedDuration && parsedDuration > 2
-          ? parsedDuration
-          : DEFAULT_DURATION_SEC;
+      const finalDuration = DEFAULT_DURATION_SEC;
 
       wavArrayBufferRef.current = arrayBuffer;
       if (wavObjectUrlRef.current) {

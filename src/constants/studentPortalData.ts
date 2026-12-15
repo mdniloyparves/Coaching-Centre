@@ -35,6 +35,18 @@ export interface ExamProgressRecord {
   grade: string;
 }
 
+export type FeeStatus = 'Paid' | 'Due' | 'Partial';
+
+export interface StudentPaymentRecord {
+  id: string;
+  month: string;
+  amount: number;
+  method: string;
+  paidDate: string;
+  status: FeeStatus;
+  note?: string;
+}
+
 export interface StudentProfile {
   id: string;
   pin: string;
@@ -51,6 +63,11 @@ export interface StudentProfile {
   assignmentAvgPercent: number;
   examAvgScore: number;
   examDelta: string;
+  feeStatus?: FeeStatus;
+  monthlyFeeAmount?: number;
+  dueAmount?: number;
+  lastPaymentMonth?: string;
+  paymentHistory?: StudentPaymentRecord[];
   attendanceLog: AttendanceRecord[];
   assignments: AssignmentRecord[];
   exams: ExamProgressRecord[];
@@ -73,6 +90,29 @@ export const DEMO_STUDENTS: StudentProfile[] = [
     assignmentAvgPercent: 91,
     examAvgScore: 88,
     examDelta: '+৮ নম্বর উন্নতি',
+    feeStatus: 'Paid',
+    monthlyFeeAmount: 1000,
+    dueAmount: 0,
+    lastPaymentMonth: 'ডিসেম্বর ২০২৬',
+    paymentHistory: [
+      {
+        id: 'pay-101-dec',
+        month: 'ডিসেম্বর ২০২৬',
+        amount: 1000,
+        method: 'অফিস ক্যাশ রসিদ (#৪১২)',
+        paidDate: '০৫ ডিসেম্বর ২০২৬',
+        status: 'Paid',
+        note: 'ICT ও English কম্বো ব্যাচ ফি পরিশোধিত',
+      },
+      {
+        id: 'pay-101-nov',
+        month: 'নভেম্বর ২০২৬',
+        amount: 1000,
+        method: 'bKash (01571236697)',
+        paidDate: '০৪ নভেম্বর ২০২৬',
+        status: 'Paid',
+      },
+    ],
     attendanceLog: [
       {
         id: 'att-1',
@@ -216,6 +256,29 @@ export const DEMO_STUDENTS: StudentProfile[] = [
     assignmentAvgPercent: 88,
     examAvgScore: 85,
     examDelta: '+১১ নম্বর উন্নতি',
+    feeStatus: 'Paid',
+    monthlyFeeAmount: 800,
+    dueAmount: 0,
+    lastPaymentMonth: 'ডিসেম্বর ২০২৬',
+    paymentHistory: [
+      {
+        id: 'pay-204-dec',
+        month: 'ডিসেম্বর ২০২৬',
+        amount: 800,
+        method: 'bKash (01571236697)',
+        paidDate: '০৬ ডিসেম্বর ২০২৬',
+        status: 'Paid',
+        note: 'দশম শ্রেণি সাধারণ ব্যাচ মাসিক ফি',
+      },
+      {
+        id: 'pay-204-nov',
+        month: 'নভেম্বর ২০২৬',
+        amount: 800,
+        method: 'অফিস ক্যাশ রসিদ (#৩৮৭)',
+        paidDate: '০৫ নভেম্বর ২০২৬',
+        status: 'Paid',
+      },
+    ],
     attendanceLog: [
       {
         id: 'att-1',
@@ -349,6 +412,29 @@ export const DEMO_STUDENTS: StudentProfile[] = [
     assignmentAvgPercent: 84,
     examAvgScore: 81,
     examDelta: '+৯ নম্বর উন্নতি',
+    feeStatus: 'Due',
+    monthlyFeeAmount: 1000,
+    dueAmount: 1000,
+    lastPaymentMonth: 'নভেম্বর ২০২৬',
+    paymentHistory: [
+      {
+        id: 'pay-112-dec',
+        month: 'ডিসেম্বর ২০২৬',
+        amount: 1000,
+        method: 'বকেয়া (Due)',
+        paidDate: 'বকেয়া রয়েছে',
+        status: 'Due',
+        note: 'ডিসেম্বর মাসের কম্বো ব্যাচ ফি পরিশোধ বাকি',
+      },
+      {
+        id: 'pay-112-nov',
+        month: 'নভেম্বর ২০২৬',
+        amount: 1000,
+        method: 'Nagad (01571236697)',
+        paidDate: '০৭ নভেম্বর ২০২৬',
+        status: 'Paid',
+      },
+    ],
     attendanceLog: [
       {
         id: 'att-1',
@@ -461,6 +547,13 @@ function buildRosterSeedStudent(params: {
   rollNo: string;
   guardianMobile: string;
 }): StudentProfile {
+  const monthlyFee =
+    params.studyMode === 'Online Course'
+      ? 600
+      : params.batch.startsWith('HSC')
+        ? 1000
+        : 800;
+
   return {
     ...params,
     attendancePercent: 90,
@@ -469,6 +562,23 @@ function buildRosterSeedStudent(params: {
     assignmentAvgPercent: 86,
     examAvgScore: 84,
     examDelta: 'নিয়মিত অগ্রগতি',
+    feeStatus: 'Paid',
+    monthlyFeeAmount: monthlyFee,
+    dueAmount: 0,
+    lastPaymentMonth: 'ডিসেম্বর ২০২৬',
+    paymentHistory: [
+      {
+        id: `pay-${params.id}-dec`,
+        month: 'ডিসেম্বর ২০২৬',
+        amount: monthlyFee,
+        method:
+          params.studyMode === 'Online Course'
+            ? 'bKash (01571236697)'
+            : 'অফিস ক্যাশ রসিদ',
+        paidDate: '০৮ ডিসেম্বর ২০২৬',
+        status: 'Paid',
+      },
+    ],
     attendanceLog: [
       {
         id: 'att-seed-1',
