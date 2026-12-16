@@ -447,4 +447,37 @@ html[data-accent-theme="indigo"] .shadow-\[0_0_16px_rgba\(245\,158\,11\,0\.35\)\
   box-shadow: 0 22px 48px -14px var(--neon-glow-outer);
 }
 
+/* Scoped Mark Sheet Print Layout */
+@media print {
+  body.printing-marksheet {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  body.printing-marksheet * {
+    visibility: hidden !important;
+  }
+
+  body.printing-marksheet .marksheet-print-area,
+  body.printing-marksheet .marksheet-print-area * {
+    visibility: visible !important;
+  }
+
+  body.printing-marksheet .marksheet-print-area {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 !important;
+    padding: 20px 24px !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-marksheet .marksheet-print-area .print\:hidden {
+    display: none !important;
+    visibility: hidden !important;
+  }
+}
 

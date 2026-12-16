@@ -1,30 +1,34 @@
 import { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
-import NoticeBoard from './components/NoticeBoard';
+import NoticeBoardPage from './components/NoticeBoardPage';
 import Courses from './components/Courses';
 import TuitionFees from './components/TuitionFees';
 import Features from './components/Features';
 import AchievementBanner from './components/AchievementBanner';
-import BatchRosterSection from './components/BatchRosterSection';
-import Testimonials from './components/Testimonials';
+import StudentPage from './components/StudentPage';
+import GuardiansReviewPage from './components/GuardiansReviewPage';
 import PhotoGallery from './components/PhotoGallery';
 import PracticeQuiz from './components/PracticeQuiz';
-import ResourceLibrary, {
-  type ResourceFocusRequest,
-} from './components/ResourceLibrary';
-import FaqSection from './components/FaqSection';
+import NotesLectureSheetPage from './components/NotesLectureSheetPage';
+import { type ResourceFocusRequest } from './components/ResourceLibrary';
+import FaqPage from './components/FaqPage';
 import AdmissionForm from './components/AdmissionForm';
 import StudentPortal from './components/StudentPortal';
 import Footer from './components/Footer';
 import FloatingContact from './components/FloatingContact';
 import LiveChatWidget from './components/LiveChatWidget';
 import ScheduleModal, { type ScheduleTab } from './components/ScheduleModal';
-import AdminPanelModal from './components/AdminPanelModal';
+import AdminPanelModal, { type AdminTab } from './components/AdminPanelModal';
+import BoardQuestionPage from './components/BoardQuestionPage';
+import ModelTestPage from './components/ModelTestPage';
+import OnlineAdmissionModal from './components/OnlineAdmissionModal';
+import OnlineAdmissionPage from './components/OnlineAdmissionPage';
+import { BOARD_SUBJECTS } from './constants/boardQuestionsData';
 import { type ResourceCategory } from './constants/resourcesData';
 import { type StudentProfile } from './constants/studentPortalData';
 import type { BatchOption, StudyModeOption } from './types/admission';
-import type { PublicSiteData } from './types/coaching';
+import type { BoardPaperSubject, PublicSiteData } from './types/coaching';
 import {
   isValidNeonTheme,
   NEON_THEME_STORAGE_KEY,
@@ -51,6 +55,18 @@ export default function App() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleTab, setScheduleTab] = useState<ScheduleTab>('routine');
   const [adminOpen, setAdminOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('admissions');
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [selectedBoardSubject, setSelectedBoardSubject] =
+    useState<BoardPaperSubject | null>(null);
+  const [admissionPageOpen, setAdmissionPageOpen] = useState(false);
+  const [studentPageOpen, setStudentPageOpen] = useState(false);
+  const [noticeBoardPageOpen, setNoticeBoardPageOpen] = useState(false);
+  const [notesPageOpen, setNotesPageOpen] = useState(false);
+  const [guardiansReviewPageOpen, setGuardiansReviewPageOpen] = useState(false);
+  const [faqPageOpen, setFaqPageOpen] = useState(false);
+  const [modelTestPageOpen, setModelTestPageOpen] = useState(false);
+  const [admissionModalOpen, setAdmissionModalOpen] = useState(false);
   const [activeStudent, setActiveStudent] = useState<StudentProfile | null>(null);
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [resourceFocusRequest, setResourceFocusRequest] =
@@ -91,17 +107,145 @@ export default function App() {
     }
   }, [neonTheme]);
 
-  const scrollToAdmission = (batch?: BatchOption, studyMode?: StudyModeOption) => {
+  const scrollToElementAfterReturningHome = (targetId: string) => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 60);
+  };
+
+  const openAdmissionModal = (
+    batch?: BatchOption,
+    studyMode?: StudyModeOption
+  ) => {
     if (batch) {
       setPreselectedBatch(batch);
     }
     if (studyMode) {
       setPreselectedStudyMode(studyMode);
-      setSelectionNonce((prev) => prev + 1);
     }
-    const admissionEl = document.getElementById('admission');
-    if (admissionEl) {
-      admissionEl.scrollIntoView({ behavior: 'smooth' });
+    setSelectionNonce((prev) => prev + 1);
+    setAdmissionModalOpen(true);
+  };
+
+  const openAdmissionPage = (batch?: BatchOption, studyMode?: StudyModeOption) => {
+    if (batch) {
+      setPreselectedBatch(batch);
+    }
+    if (studyMode) {
+      setPreselectedStudyMode(studyMode);
+    }
+    setSelectionNonce((prev) => prev + 1);
+    setSelectedBoardSubject(null);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    setAdmissionModalOpen(false);
+    setAdmissionPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openStudentPage = () => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    setAdmissionModalOpen(false);
+    setStudentPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openNoticeBoardPage = () => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    setAdmissionModalOpen(false);
+    setNoticeBoardPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openNotesPage = () => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    setAdmissionModalOpen(false);
+    setNotesPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openGuardiansReviewPage = () => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    setAdmissionModalOpen(false);
+    setGuardiansReviewPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openFaqPage = () => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setModelTestPageOpen(false);
+    setAdmissionModalOpen(false);
+    setFaqPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openModelTestPage = (scrollTargetId?: 'model-test' | 'check-result') => {
+    setSelectedBoardSubject(null);
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setAdmissionModalOpen(false);
+    setModelTestPageOpen(true);
+    if (scrollTargetId === 'check-result') {
+      window.setTimeout(() => {
+        const el = document.getElementById('check-result');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -111,10 +255,7 @@ export default function App() {
   };
 
   const scrollToPortal = () => {
-    const portalEl = document.getElementById('portal');
-    if (portalEl) {
-      portalEl.scrollIntoView({ behavior: 'smooth' });
-    }
+    scrollToElementAfterReturningHome('portal');
   };
 
   const scrollToResources = (
@@ -126,11 +267,75 @@ export default function App() {
       resourceId,
       nonce: Date.now(),
     });
-    const resourcesEl = document.getElementById('resources');
-    if (resourcesEl) {
-      resourcesEl.scrollIntoView({ behavior: 'smooth' });
-    }
+    openNotesPage();
   };
+
+  const handleOpenBoardSubject = (subject: BoardPaperSubject) => {
+    setAdmissionPageOpen(false);
+    setStudentPageOpen(false);
+    setNoticeBoardPageOpen(false);
+    setNotesPageOpen(false);
+    setGuardiansReviewPageOpen(false);
+    setFaqPageOpen(false);
+    setModelTestPageOpen(false);
+    setSelectedBoardSubject(subject);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateSection = (href: string) => {
+    const id = href.replace(/^#/, '');
+    if (id === 'home') {
+      setSelectedBoardSubject(null);
+      setAdmissionPageOpen(false);
+      setStudentPageOpen(false);
+      setNoticeBoardPageOpen(false);
+      setNotesPageOpen(false);
+      setGuardiansReviewPageOpen(false);
+      setFaqPageOpen(false);
+      setModelTestPageOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (id === 'student') {
+      openStudentPage();
+      return;
+    }
+    if (id === 'notice-board' || id === 'notices') {
+      openNoticeBoardPage();
+      return;
+    }
+    if (id === 'notes-lecture-sheet' || id === 'resources') {
+      openNotesPage();
+      return;
+    }
+    if (id === 'guardians-review') {
+      openGuardiansReviewPage();
+      return;
+    }
+    if (id === 'faq') {
+      openFaqPage();
+      return;
+    }
+    if (id === 'model-test') {
+      openModelTestPage();
+      return;
+    }
+    if (id === 'check-result') {
+      openModelTestPage('check-result');
+      return;
+    }
+    scrollToElementAfterReturningHome(id);
+  };
+
+  const showingSubPage =
+    Boolean(selectedBoardSubject) ||
+    admissionPageOpen ||
+    studentPageOpen ||
+    noticeBoardPageOpen ||
+    notesPageOpen ||
+    guardiansReviewPageOpen ||
+    faqPageOpen ||
+    modelTestPageOpen;
 
   return (
     <div className="relative flex min-h-screen flex-col justify-between bg-[#111113] text-[#F4F4F5]">
@@ -157,13 +362,41 @@ export default function App() {
 
       <div className="relative z-10 flex min-h-screen flex-col justify-between">
       <Navbar
-        onEnrollClick={() => scrollToAdmission()}
+        onEnrollClick={() => openAdmissionModal()}
         onPortalClick={scrollToPortal}
+        onStudentPageClick={openStudentPage}
+        onNoticeBoardClick={openNoticeBoardPage}
+        onNotesPageClick={openNotesPage}
+        onGuardiansReviewClick={openGuardiansReviewPage}
+        onBoardQuestionsClick={() =>
+          handleOpenBoardSubject(selectedBoardSubject ?? BOARD_SUBJECTS[0])
+        }
+        onModelTestClick={() => openModelTestPage()}
+        onAdmissionPageClick={() => openAdmissionPage()}
+        onNavigateSection={handleNavigateSection}
+        activePage={
+          selectedBoardSubject
+            ? 'boardQuestions'
+            : admissionPageOpen
+              ? 'admission'
+              : studentPageOpen
+                ? 'student'
+                : noticeBoardPageOpen
+                  ? 'noticeBoard'
+                  : notesPageOpen
+                    ? 'notes'
+                    : guardiansReviewPageOpen
+                      ? 'guardiansReview'
+                      : modelTestPageOpen
+                        ? 'modelTest'
+                        : 'home'
+        }
         neonTheme={neonTheme}
         onChangeNeonTheme={setNeonTheme}
       />
 
-      <div className="motion-fade-in relative mx-auto mt-6 w-[calc(100%-2rem)] max-w-[1336px] overflow-hidden rounded-[8px] border border-[#F4F4F5]/12 bg-gradient-to-b from-[#18181B] to-[#111113] px-4 py-7 text-center shadow-lg sm:mt-8 sm:w-[calc(100%-4rem)] sm:px-8 sm:py-8">
+      {!showingSubPage && (
+        <div className="motion-fade-in relative mx-auto mt-6 w-[calc(100%-2rem)] max-w-[1336px] overflow-hidden rounded-[8px] border border-[#F4F4F5]/12 bg-gradient-to-b from-[#18181B] to-[#111113] px-4 py-7 text-center shadow-lg sm:mt-8 sm:w-[calc(100%-4rem)] sm:px-8 sm:py-8">
         {/* Ambient Radial Backglow & Glowing Particle Field */}
         <div
           aria-hidden="true"
@@ -327,84 +560,156 @@ export default function App() {
             শিক্ষা, প্রগতি ও সাফল্য
           </p>
         </div>
-      </div>
+        </div>
+      )}
 
       <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-16 px-4 pt-6 pb-12 sm:gap-24 sm:px-8 sm:pt-8 sm:pb-16">
-        <Hero onApplyOnlineClick={() => scrollToAdmission()} />
-        <NoticeBoard
-          notices={siteData.notices}
-          onOpenSchedule={openScheduleModal}
-        />
-        <Courses
-          onSelectCourse={(batch, studyMode) => scrollToAdmission(batch, studyMode)}
-          onOpenSchedule={openScheduleModal}
-        />
-        <AchievementBanner />
-        <BatchRosterSection
-          roster={siteData.publicRoster}
-          batchCapacity={siteData.batchCapacity}
-          onReserveSeat={(batch, studyMode) => scrollToAdmission(batch, studyMode)}
-        />
-        <TuitionFees
-          feeTiers={siteData.tuitionFees}
-          onInquiryClick={(batch) => scrollToAdmission(batch)}
-        />
-        <Features />
-        <Testimonials />
-        <PhotoGallery />
-        <PracticeQuiz
-          onEnrollClick={() => scrollToAdmission()}
-          onOpenRecommendedSheet={scrollToResources}
-        />
-        <ResourceLibrary
-          resources={siteData.resources}
-          focusedRequest={resourceFocusRequest}
-          activeStudent={activeStudent}
-          studentToken={studentToken}
-          onStudentSessionChange={(student, token) => {
-            setActiveStudent(student);
-            setStudentToken(token);
-          }}
-        />
-        <FaqSection onEnrollClick={() => scrollToAdmission()} />
-        <AdmissionForm
-          preselectedBatch={preselectedBatch}
-          preselectedStudyMode={preselectedStudyMode}
-          selectionNonce={selectionNonce}
-        />
-        <StudentPortal
-          activeStudent={activeStudent}
-          notices={siteData.notices}
-          students={portalStudents}
-          onStudentSessionChange={(student, token) => {
-            setActiveStudent(student);
-            setStudentToken(token);
-          }}
-        />
+        {selectedBoardSubject ? (
+          <BoardQuestionPage
+            selectedSubject={selectedBoardSubject}
+            boardExams={siteData.boardExams ?? []}
+            isAdmin={isAdminAuthenticated}
+            onSelectSubject={handleOpenBoardSubject}
+            onBackHome={() => scrollToElementAfterReturningHome('board-question-bank')}
+            onOpenAdminLogin={() => {
+              setAdminInitialTab('boardQuestions');
+              setAdminOpen(true);
+            }}
+          />
+        ) : admissionPageOpen ? (
+          <OnlineAdmissionPage
+            preselectedBatch={preselectedBatch}
+            preselectedStudyMode={preselectedStudyMode}
+            selectionNonce={selectionNonce}
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+            onOpenModal={() => openAdmissionModal()}
+          />
+        ) : studentPageOpen ? (
+          <StudentPage
+            roster={siteData.publicRoster}
+            batchCapacity={siteData.batchCapacity}
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+            onReserveSeat={(batch, studyMode) => openAdmissionModal(batch, studyMode)}
+            onOpenPortal={scrollToPortal}
+          />
+        ) : noticeBoardPageOpen ? (
+          <NoticeBoardPage
+            notices={siteData.notices}
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+            onOpenSchedule={openScheduleModal}
+          />
+        ) : notesPageOpen ? (
+          <NotesLectureSheetPage
+            resources={siteData.resources}
+            focusedRequest={resourceFocusRequest}
+            activeStudent={activeStudent}
+            studentToken={studentToken}
+            onStudentSessionChange={(student, token) => {
+              setActiveStudent(student);
+              setStudentToken(token);
+            }}
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+            onOpenPortal={scrollToPortal}
+          />
+        ) : guardiansReviewPageOpen ? (
+          <GuardiansReviewPage
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+            onEnrollClick={() => openAdmissionModal()}
+          />
+        ) : faqPageOpen ? (
+          <FaqPage
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+            onEnrollClick={() => openAdmissionModal()}
+          />
+        ) : modelTestPageOpen ? (
+          <ModelTestPage
+            onlineModelTests={siteData.onlineModelTests ?? []}
+            publishedResults={siteData.publishedResults}
+            onBackHome={() => scrollToElementAfterReturningHome('home')}
+          />
+        ) : (
+          <>
+            <Hero onApplyOnlineClick={() => openAdmissionModal()} />
+            <Courses
+              onSelectCourse={(batch, studyMode) => openAdmissionModal(batch, studyMode)}
+              onOpenSchedule={openScheduleModal}
+              onOpenBoardSubject={handleOpenBoardSubject}
+              boardExams={siteData.boardExams}
+            />
+            <AchievementBanner />
+            <TuitionFees
+              feeTiers={siteData.tuitionFees}
+              onInquiryClick={(batch) => openAdmissionModal(batch)}
+            />
+            <Features />
+            <PhotoGallery />
+            <PracticeQuiz
+              onEnrollClick={() => openAdmissionModal()}
+              onOpenRecommendedSheet={scrollToResources}
+            />
+            <AdmissionForm
+              preselectedBatch={preselectedBatch}
+              preselectedStudyMode={preselectedStudyMode}
+              selectionNonce={selectionNonce}
+              onOpenModal={() => openAdmissionModal()}
+            />
+            <StudentPortal
+              activeStudent={activeStudent}
+              notices={siteData.notices}
+              students={portalStudents}
+              onStudentSessionChange={(student, token) => {
+                setActiveStudent(student);
+                setStudentToken(token);
+              }}
+            />
+          </>
+        )}
       </main>
 
-      <Footer onAdminClick={() => setAdminOpen(true)} />
+      <Footer
+        onAdminClick={() => {
+          setAdminInitialTab('admissions');
+          setAdminOpen(true);
+        }}
+        onNavigateSection={handleNavigateSection}
+      />
       <LiveChatWidget
-        onGoToAdmission={() => scrollToAdmission()}
+        onGoToAdmission={() => openAdmissionModal()}
         onOpenRoutine={() => openScheduleModal('routine')}
       />
       <FloatingContact />
+      <OnlineAdmissionModal
+        isOpen={admissionModalOpen}
+        preselectedBatch={preselectedBatch}
+        preselectedStudyMode={preselectedStudyMode}
+        selectionNonce={selectionNonce}
+        onClose={() => setAdmissionModalOpen(false)}
+        onOpenFullPage={() => openAdmissionPage()}
+      />
       <ScheduleModal
         isOpen={scheduleOpen}
         initialTab={scheduleTab}
         modelTests={siteData.modelTests}
         onClose={() => setScheduleOpen(false)}
-        onEnrollFromSchedule={(batch) => scrollToAdmission(batch)}
+        onEnrollFromSchedule={(batch) => {
+          setScheduleOpen(false);
+          openAdmissionModal(batch);
+        }}
       />
       <AdminPanelModal
         isOpen={adminOpen}
+        initialTab={adminInitialTab}
         onClose={() => setAdminOpen(false)}
+        onAuthChange={setIsAdminAuthenticated}
         onSiteDataChange={(next) =>
           setSiteData((prev) => ({
             ...prev,
             ...next,
             publicRoster: next.publicRoster ?? prev.publicRoster,
             batchCapacity: next.batchCapacity ?? prev.batchCapacity,
+            boardExams: next.boardExams ?? prev.boardExams,
+            publishedResults: next.publishedResults ?? prev.publishedResults,
+            onlineModelTests: next.onlineModelTests ?? prev.onlineModelTests,
           }))
         }
       />

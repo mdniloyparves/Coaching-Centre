@@ -4,6 +4,7 @@ import type {
   CourseOption,
   OnlinePaymentMethod,
   StudyModeOption,
+  SubjectBatchOption,
 } from './admission';
 import type { LectureResource } from '../constants/resourcesData';
 import type { ModelTestItem } from '../constants/scheduleData';
@@ -26,11 +27,13 @@ export interface PersistedAdmission {
   referenceId: string;
   studentName: string;
   batch: BatchOption;
+  selectedSubjects?: SubjectBatchOption[];
   studyMode?: StudyModeOption;
   paymentMethod?: OnlinePaymentMethod;
   transactionId?: string;
   mobile: string;
   guardianMobile: string;
+  address?: string;
   batchTime: BatchTimeOption;
   courseOption: CourseOption;
   institution: string;
@@ -84,6 +87,111 @@ export interface PublicRosterEntry {
   subjects: string;
 }
 
+export type ExamLevel = 'SSC' | 'HSC';
+
+export type EducationBoard =
+  | 'Dhaka'
+  | 'Rajshahi'
+  | 'Cumilla'
+  | 'Jashore'
+  | 'Chattogram'
+  | 'Barishal'
+  | 'Sylhet'
+  | 'Dinajpur'
+  | 'Mymensingh';
+
+export interface BoardPaperSubject {
+  id: string;
+  level: ExamLevel;
+  name: string;
+  bengaliName: string;
+  subjectCode: string;
+  tagline: string;
+}
+
+export interface BoardExamContentSection {
+  heading: string;
+  items: string[];
+}
+
+export interface BoardExamItem {
+  id: string;
+  level: ExamLevel;
+  subjectId: string;
+  subjectName: string;
+  subjectCode: string;
+  board: EducationBoard;
+  year: number;
+  examTitle?: string;
+  marksAndTime?: string;
+  questionPdfDataUrl?: string;
+  questionPdfName?: string;
+  questionText?: string;
+  questionLink?: string;
+  solutionPdfDataUrl?: string;
+  solutionPdfName?: string;
+  solutionText?: string;
+  solutionLink?: string;
+  questionSections?: BoardExamContentSection[];
+  solutionSections?: BoardExamContentSection[];
+  updatedAtLabel: string;
+}
+
+export type CheckResultExamName =
+  | 'Weekly Test'
+  | 'Monthly Model Test'
+  | 'Final Exam';
+
+export interface SubjectMarkEntry {
+  subject: string;
+  obtainedMarks: number;
+  totalMarks: number;
+  grade?: string;
+}
+
+export interface PublishedExamResult {
+  id: string;
+  studentId?: string;
+  rollNo: string;
+  studentName: string;
+  studentClass: string;
+  examName: CheckResultExamName;
+  examDate: string;
+  subjects: SubjectMarkEntry[];
+  totalObtained: number;
+  totalMaxMarks: number;
+  percentage: number;
+  grade: string;
+  teacherRemarks: string;
+  updatedAtLabel: string;
+}
+
+export type ModelTestLevel = 'SSC' | 'HSC';
+
+export type ModelTestSubject =
+  | 'English'
+  | 'Math'
+  | 'General Science'
+  | 'ICT';
+
+export interface OnlineModelTestQuestion {
+  id: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+}
+
+export interface OnlineModelTestExam {
+  id: string;
+  title: string;
+  level: ModelTestLevel;
+  subject: ModelTestSubject;
+  durationMinutes: number;
+  questions: OnlineModelTestQuestion[];
+  createdAtLabel: string;
+}
+
 export interface PublicSiteData {
   notices: NoticeItem[];
   modelTests: ModelTestItem[];
@@ -92,6 +200,9 @@ export interface PublicSiteData {
   watermarkSettings?: WatermarkSettings;
   publicRoster?: PublicRosterEntry[];
   batchCapacity?: number;
+  boardExams?: BoardExamItem[];
+  publishedResults?: PublishedExamResult[];
+  onlineModelTests?: OnlineModelTestExam[];
 }
 
 export type StudentSummary = Pick<StudentProfile, 'id' | 'name' | 'batch' | 'pin'>;

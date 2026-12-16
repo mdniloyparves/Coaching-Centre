@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Award,
   Banknote,
   Bell,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   Download,
   FileText,
   GraduationCap,
+  HelpCircle,
   KeyRound,
   Lock,
   LogOut,
@@ -37,17 +40,23 @@ import {
 } from '../types/admission';
 import type {
   AdmissionStatus,
+  BoardExamItem,
   FeeTier,
   NoticeCategory,
   NoticeItem,
+  OnlineModelTestExam,
   PersistedAdmission,
   PublicRosterEntry,
   PublicSiteData,
+  PublishedExamResult,
   SmsAlertLog,
   SmsGatewayStatus,
   SmsSettings,
   WatermarkSettings,
 } from '../types/coaching';
+import AdminBoardQuestionsTab from './AdminBoardQuestionsTab';
+import AdminModelTestTab from './AdminModelTestTab';
+import AdminResultsTab from './AdminResultsTab';
 import {
   adminAddResource,
   adminDeleteAdmission,
@@ -74,13 +83,22 @@ import {
   type AppDatabase,
 } from '../utils/appDb';
 
+export type AdminTab =
+  | 'admissions'
+  | 'notices'
+  | 'students'
+  | 'resources'
+  | 'boardQuestions'
+  | 'results'
+  | 'onlineModelTests';
+
 interface AdminPanelModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSiteDataChange: (nextData: PublicSiteData) => void;
+  onAuthChange?: (authenticated: boolean) => void;
+  initialTab?: AdminTab;
 }
-
-type AdminTab = 'admissions' | 'notices' | 'students' | 'resources';
 
 interface AdminDashboardPayload {
   admissions: PersistedAdmission[];
@@ -90,6 +108,9 @@ interface AdminDashboardPayload {
   publicRoster?: PublicRosterEntry[];
   resources: LectureResource[];
   tuitionFees: FeeTier[];
+  boardExams: BoardExamItem[];
+  publishedResults: PublishedExamResult[];
+  onlineModelTests: OnlineModelTestExam[];
   watermarkSettings?: WatermarkSettings;
   smsSettings?: SmsSettings;
   smsLogs?: SmsAlertLog[];
@@ -151,6 +172,8 @@ export default function AdminPanelModal({
   isOpen,
   onClose,
   onSiteDataChange,
+  onAuthChange,
+  initialTab,
 }: AdminPanelModalProps) {
   // Token kept strictly in React memory (never persisted to browser storage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -295,6 +318,7 @@ export default function AdminPanelModal({
     customText: 'SPECIAL ENGLISH COACHING CENTRE',
     opacity: 0.11,
   });
+
   const [busyAction, setBusyAction] = useState(false);
 
   const showStatus = (type: 'success' | 'error', text: string) => {
@@ -309,6 +333,9 @@ export default function AdminPanelModal({
       tuitionFees: next.tuitionFees,
       watermarkSettings: next.watermarkSettings,
       publicRoster: next.publicRoster,
+      boardExams: next.boardExams,
+      publishedResults: next.publishedResults,
+      onlineModelTests: next.onlineModelTests,
     });
   };
 
@@ -328,6 +355,9 @@ export default function AdminPanelModal({
     publicRoster: buildPublicRosterFromDb(db),
     resources: db.resources,
     tuitionFees: db.tuitionFees,
+    boardExams: db.boardExams,
+    publishedResults: db.publishedResults,
+    onlineModelTests: db.onlineModelTests,
     watermarkSettings: db.watermarkSettings,
     smsSettings: db.smsSettings,
     smsLogs: db.smsLogs,
@@ -406,6 +436,16 @@ export default function AdminPanelModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, adminToken]);
 
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    onAuthChange?.(Boolean(adminToken));
+  }, [adminToken, onAuthChange]);
+
   const handleAuthSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (authSubmitting) return;
@@ -480,7 +520,11 @@ export default function AdminPanelModal({
         a.referenceId.toLowerCase().includes(q) ||
         a.mobile.includes(q) ||
         a.guardianMobile.includes(q) ||
-        a.institution.toLowerCase().includes(q);
+        a.institution.toLowerCase().includes(q) ||
+        (a.address ? a.address.toLowerCase().includes(q) : false) ||
+        (a.selectedSubjects
+          ? a.selectedSubjects.join(' ').toLowerCase().includes(q)
+          : false);
       return matchesStatus && matchesBatch && matchesSearch;
     });
   }, [dashboard, admissionSearch, admissionStatusFilter, admissionBatchFilter]);
@@ -591,13 +635,14 @@ export default function AdminPanelModal({
       'Student Name',
       'Study Mode',
       'Class / Batch',
-      'Course Option',
+      'Subjects / Batch',
       'Batch Time',
       'Payment Method',
       'Transaction ID',
       'Student Mobile',
       'Guardian Mobile',
       'Institution',
+      'Address',
       'Submitted Date',
       'Status',
     ];
@@ -607,13 +652,14 @@ export default function AdminPanelModal({
         a.studentName,
         a.studyMode || 'Offline Campus',
         a.batch,
-        a.courseOption,
+        a.selectedSubjects?.join('; ') || a.courseOption,
         a.batchTime,
         a.paymentMethod || (a.studyMode === 'Online Course' ? 'Pay Later' : 'Campus'),
         a.transactionId || '',
         a.mobile,
         a.guardianMobile,
         a.institution,
+        a.address || '',
         a.submittedAt,
         a.status,
       ]
@@ -1189,6 +1235,24 @@ export default function AdminPanelModal({
                     icon: FileText,
                     count: dashboard?.resources.length ?? 0,
                   },
+                  {
+                    key: 'boardQuestions' as AdminTab,
+                    label: 'বোর্ড প্রশ্ন ও সমাধান',
+                    icon: BookOpen,
+                    count: dashboard?.boardExams.length ?? 0,
+                  },
+                  {
+                    key: 'results' as AdminTab,
+                    label: 'ফলাফল এন্ট্রি (Results)',
+                    icon: Award,
+                    count: dashboard?.publishedResults.length ?? 0,
+                  },
+                  {
+                    key: 'onlineModelTests' as AdminTab,
+                    label: 'মডেল টেস্ট (MCQ)',
+                    icon: HelpCircle,
+                    count: dashboard?.onlineModelTests.length ?? 0,
+                  },
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.key;
@@ -1679,13 +1743,21 @@ export default function AdminPanelModal({
                                     <div className="mt-0.5 text-[#F4F4F5]/65">
                                       {item.institution}
                                     </div>
+                                    {item.address && (
+                                      <div className="mt-0.5 text-[11px] text-[#F4F4F5]/55">
+                                        ঠিকানা: {item.address}
+                                      </div>
+                                    )}
                                   </td>
                                   <td className="px-4 py-3.5 align-top">
                                     <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#F4F4F5]">
                                       <span>{item.batch}</span>
                                       <span>·</span>
                                       <span className="text-[#F59E0B]">
-                                        {item.courseOption}
+                                        {item.selectedSubjects &&
+                                        item.selectedSubjects.length > 0
+                                          ? item.selectedSubjects.join(', ')
+                                          : item.courseOption}
                                       </span>
                                       {item.studyMode === 'Online Course' && (
                                         <span className="rounded-[2px] border border-emerald-400/40 bg-emerald-400/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
@@ -3329,6 +3401,36 @@ export default function AdminPanelModal({
                         </div>
                       </div>
                     </div>
+                  )}
+
+                  {/* ======================================================= */}
+                  {/* TAB 5: BOARD QUESTIONS & SOLUTIONS MANAGEMENT           */}
+                  {/* ======================================================= */}
+                  {activeTab === 'boardQuestions' && (
+                    <AdminBoardQuestionsTab
+                      boardExams={dashboard.boardExams}
+                      onDbUpdated={(nextDb) => applyDbToDashboard(nextDb, false)}
+                      onStatus={showStatus}
+                    />
+                  )}
+
+                  {/* TAB 6: CHECK RESULT / EXAM MARKS ENTRY */}
+                  {activeTab === 'results' && (
+                    <AdminResultsTab
+                      students={dashboard.students}
+                      publishedResults={dashboard.publishedResults}
+                      onDbUpdated={(nextDb) => applyDbToDashboard(nextDb, false)}
+                      onStatus={showStatus}
+                    />
+                  )}
+
+                  {/* TAB 7: ONLINE MODEL TEST MCQ BUILDER */}
+                  {activeTab === 'onlineModelTests' && (
+                    <AdminModelTestTab
+                      onlineModelTests={dashboard.onlineModelTests}
+                      onDbUpdated={(nextDb) => applyDbToDashboard(nextDb, false)}
+                      onStatus={showStatus}
+                    />
                   )}
                 </>
               )}

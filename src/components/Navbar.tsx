@@ -5,6 +5,23 @@ import { NEON_THEMES, type NeonThemeId } from '../types/theme';
 interface NavbarProps {
   onEnrollClick: () => void;
   onPortalClick: () => void;
+  onStudentPageClick?: () => void;
+  onNoticeBoardClick?: () => void;
+  onNotesPageClick?: () => void;
+  onGuardiansReviewClick?: () => void;
+  onBoardQuestionsClick?: () => void;
+  onModelTestClick?: () => void;
+  onAdmissionPageClick?: () => void;
+  onNavigateSection?: (href: string) => void;
+  activePage?:
+    | 'home'
+    | 'student'
+    | 'noticeBoard'
+    | 'notes'
+    | 'guardiansReview'
+    | 'boardQuestions'
+    | 'modelTest'
+    | 'admission';
   neonTheme: NeonThemeId;
   onChangeNeonTheme: (theme: NeonThemeId) => void;
 }
@@ -12,6 +29,13 @@ interface NavbarProps {
 const NAV_LINKS = [
   { label: 'Home', href: '#home' },
   { label: 'Courses', href: '#courses' },
+  { label: 'Student', href: '#student' },
+  { label: 'Notice Board', href: '#notice-board' },
+  { label: 'Notes & Lecture Sheet', href: '#notes-lecture-sheet' },
+  { label: 'Guardians Review', href: '#guardians-review' },
+  { label: 'Board Q&A', href: '#board-question-bank' },
+  { label: 'Model Test', href: '#model-test' },
+  { label: 'Check Result', href: '#check-result' },
   { label: 'Features', href: '#features' },
   { label: 'Admission', href: '#admission' },
   { label: 'Contact', href: '#contact' },
@@ -20,15 +44,76 @@ const NAV_LINKS = [
 export default function Navbar({
   onEnrollClick,
   onPortalClick,
+  onStudentPageClick,
+  onNoticeBoardClick,
+  onNotesPageClick,
+  onGuardiansReviewClick,
+  onBoardQuestionsClick,
+  onModelTestClick,
+  onAdmissionPageClick,
+  onNavigateSection,
+  activePage = 'home',
   neonTheme,
   onChangeNeonTheme,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const handleMobileNavClick = (href: string) => {
+  const handleNavLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string
+  ) => {
+    if (href === '#student' && onStudentPageClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onStudentPageClick();
+      return;
+    }
+    if (href === '#notice-board' && onNoticeBoardClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onNoticeBoardClick();
+      return;
+    }
+    if (href === '#notes-lecture-sheet' && onNotesPageClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onNotesPageClick();
+      return;
+    }
+    if (href === '#guardians-review' && onGuardiansReviewClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onGuardiansReviewClick();
+      return;
+    }
+    if (href === '#board-question-bank' && onBoardQuestionsClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onBoardQuestionsClick();
+      return;
+    }
+    if (href === '#model-test' && onModelTestClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onModelTestClick();
+      return;
+    }
+    if (href === '#admission' && onAdmissionPageClick) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onAdmissionPageClick();
+      return;
+    }
+    if (onNavigateSection) {
+      e.preventDefault();
+      setMobileMenuOpen(false);
+      onNavigateSection(href);
+      return;
+    }
     setMobileMenuOpen(false);
     const target = document.querySelector(href);
     if (target) {
+      e.preventDefault();
       target.scrollIntoView({ behavior: 'smooth' });
     }
   };
@@ -39,6 +124,7 @@ export default function Navbar({
         {/* Brand Title & Logo */}
         <a
           href="#home"
+          onClick={(e) => handleNavLinkClick(e, '#home')}
           aria-label="Special English Coaching Centre — চতুর বাড়িয়া বাজার, শালিখা - মাগুরা। 01571236697"
           className="flex min-w-0 items-center gap-2.5 font-display text-sm font-bold tracking-[0.05em] text-[#F4F4F5] sm:shrink-0 sm:gap-3 sm:text-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F59E0B]"
         >
@@ -63,17 +149,31 @@ export default function Navbar({
         {/* Desktop Nav Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden items-center gap-5 xl:gap-8 lg:flex"
+          className="hidden flex-wrap items-center justify-center gap-x-2.5 gap-y-1 xl:gap-x-3 lg:flex"
         >
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="font-mono text-xs uppercase tracking-[0.1em] text-[#F4F4F5]/70 transition-colors duration-150 hover:text-[#F59E0B] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F59E0B]"
-            >
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) => {
+            const isActive =
+              (link.href === '#student' && activePage === 'student') ||
+              (link.href === '#notice-board' && activePage === 'noticeBoard') ||
+              (link.href === '#notes-lecture-sheet' && activePage === 'notes') ||
+              (link.href === '#guardians-review' && activePage === 'guardiansReview') ||
+              (link.href === '#board-question-bank' && activePage === 'boardQuestions') ||
+              (link.href === '#model-test' && activePage === 'modelTest') ||
+              (link.href === '#admission' && activePage === 'admission');
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={(e) => handleNavLinkClick(e, link.href)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`font-mono text-[11px] xl:text-xs uppercase tracking-[0.07em] transition-colors duration-150 hover:text-[#F59E0B] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F59E0B] ${
+                  isActive ? 'font-bold text-[#F59E0B]' : 'text-[#F4F4F5]/70'
+                }`}
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         {/* Actions + Ambient Neon Theme Picker */}
@@ -153,19 +253,29 @@ export default function Navbar({
             শিক্ষা, প্রগতি ও সাফল্য
           </p>
           <nav className="flex flex-col gap-1">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleMobileNavClick(link.href);
-                }}
-                className="flex min-h-[44px] items-center rounded-[2px] px-3 font-mono text-xs uppercase tracking-[0.1em] text-[#F4F4F5]/80 transition-colors hover:bg-[#111113] hover:text-[#F59E0B]"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const isActive =
+                (link.href === '#student' && activePage === 'student') ||
+                (link.href === '#notice-board' && activePage === 'noticeBoard') ||
+                (link.href === '#notes-lecture-sheet' && activePage === 'notes') ||
+                (link.href === '#guardians-review' && activePage === 'guardiansReview') ||
+                (link.href === '#board-question-bank' && activePage === 'boardQuestions') ||
+                (link.href === '#model-test' && activePage === 'modelTest') ||
+                (link.href === '#admission' && activePage === 'admission');
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={(e) => handleNavLinkClick(e, link.href)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex min-h-[44px] items-center rounded-[2px] px-3 font-mono text-xs uppercase tracking-[0.1em] transition-colors hover:bg-[#111113] hover:text-[#F59E0B] ${
+                    isActive ? 'bg-[#111113] font-bold text-[#F59E0B]' : 'text-[#F4F4F5]/80'
+                  }`}
+                >
+                  {link.label}
+                </a>
+              );
+            })}
           </nav>
 
           {/* Mobile Ambient Neon Theme Picker */}

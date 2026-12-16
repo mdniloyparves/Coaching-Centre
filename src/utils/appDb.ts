@@ -16,6 +16,15 @@ import {
   type StudentPaymentRecord,
   type StudentProfile,
 } from '../constants/studentPortalData';
+import {
+  DEFAULT_BOARD_EXAMS,
+  findBoardSubjectById,
+} from '../constants/boardQuestionsData';
+import {
+  buildComputedResult,
+  DEFAULT_PUBLISHED_RESULTS,
+} from '../constants/resultsData';
+import { DEFAULT_ONLINE_MODEL_TESTS } from '../constants/onlineModelTestsData';
 import type { AdmissionSubmission } from '../types/admission';
 
 export type AdmissionFormInput = Omit<
@@ -24,15 +33,25 @@ export type AdmissionFormInput = Omit<
 >;
 import type {
   AdmissionStatus,
+  BoardExamItem,
+  CheckResultExamName,
+  EducationBoard,
+  ExamLevel,
   FeeTier,
+  ModelTestLevel,
+  ModelTestSubject,
   NoticeCategory,
   NoticeItem,
+  OnlineModelTestExam,
+  OnlineModelTestQuestion,
   PersistedAdmission,
   PublicRosterEntry,
   PublicSiteData,
+  PublishedExamResult,
   SecureWatermarkStamp,
   SmsAlertLog,
   SmsSettings,
+  SubjectMarkEntry,
   WatermarkSettings,
 } from '../types/coaching';
 
@@ -52,6 +71,9 @@ export interface AppDatabase {
   students: StudentProfile[];
   resources: LectureResource[];
   tuitionFees: FeeTier[];
+  boardExams: BoardExamItem[];
+  publishedResults: PublishedExamResult[];
+  onlineModelTests: OnlineModelTestExam[];
   watermarkSettings: WatermarkSettings;
   smsSettings: SmsSettings;
   smsLogs: SmsAlertLog[];
@@ -64,6 +86,9 @@ export type AppCollectionKey =
   | 'students'
   | 'resources'
   | 'tuitionFees'
+  | 'boardExams'
+  | 'publishedResults'
+  | 'onlineModelTests'
   | 'smsLogs';
 
 export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
@@ -182,6 +207,9 @@ export function createDefaultDb(): AppDatabase {
     students: deepClone(INITIAL_STUDENTS),
     resources: deepClone(LECTURE_RESOURCES),
     tuitionFees: deepClone(DEFAULT_TUITION_FEES),
+    boardExams: deepClone(DEFAULT_BOARD_EXAMS),
+    publishedResults: deepClone(DEFAULT_PUBLISHED_RESULTS),
+    onlineModelTests: deepClone(DEFAULT_ONLINE_MODEL_TESTS),
     watermarkSettings: deepClone(DEFAULT_WATERMARK_SETTINGS),
     smsSettings: deepClone(DEFAULT_SMS_SETTINGS),
     smsLogs: [],
@@ -199,13 +227,14 @@ function readRawStorage(): string | null {
   }
 }
 
-function writeRawStorage(serialized: string): void {
-  if (typeof window === 'undefined') return;
+function writeRawStorage(serialized: string): boolean {
+  if (typeof window === 'undefined') return true;
   try {
     window.localStorage.setItem(APP_DB_STORAGE_KEY, serialized);
     window.dispatchEvent(new CustomEvent(APP_DB_UPDATED_EVENT));
+    return true;
   } catch {
-    // Ignore storage quota or private browsing errors
+    return false;
   }
 }
 
@@ -231,6 +260,27 @@ function normalizeResources(resources: LectureResource[]): LectureResource[] {
   });
 }
 
+function normalizeHydratedBoardExams(
+  saved: BoardExamItem[],
+  defaults: BoardExamItem[]
+): BoardExamItem[] {
+  const cleaned = saved
+    .filter((item) => item.subjectId !== 'ssc-ict')
+    .map((item) =>
+      item.subjectId === 'ssc-math' && item.subjectName === 'General Mathematics'
+        ? { ...item, subjectName: 'Math' }
+        : item
+    );
+  const hasScience = cleaned.some((item) => item.subjectId === 'ssc-science');
+  if (!hasScience) {
+    const scienceDefaults = defaults.filter(
+      (item) => item.subjectId === 'ssc-science'
+    );
+    return [...cleaned, ...scienceDefaults];
+  }
+  return cleaned;
+}
+
 function hydrateDb(parsed: Partial<AppDatabase>): AppDatabase {
   const defaults = createDefaultDb();
   return {
@@ -254,6 +304,15 @@ function hydrateDb(parsed: Partial<AppDatabase>): AppDatabase {
     tuitionFees: Array.isArray(parsed.tuitionFees)
       ? parsed.tuitionFees
       : defaults.tuitionFees,
+    boardExams: Array.isArray(parsed.boardExams)
+      ? normalizeHydratedBoardExams(parsed.boardExams, defaults.boardExams)
+      : defaults.boardExams,
+    publishedResults: Array.isArray(parsed.publishedResults)
+      ? parsed.publishedResults
+      : defaults.publishedResults,
+    onlineModelTests: Array.isArray(parsed.onlineModelTests)
+      ? parsed.onlineModelTests
+      : defaults.onlineModelTests,
     watermarkSettings:
       parsed.watermarkSettings &&
       typeof parsed.watermarkSettings.customText === 'string' &&
@@ -429,6 +488,10 @@ function resolveDefaultBatchTime(
 }
 
 function formatSubjectsForAdmission(adm: PersistedAdmission): string {
+  if (adm.selectedSubjects && adm.selectedSubjects.length > 0) {
+    const joined = adm.selectedSubjects.join(', ');
+    return adm.studyMode === 'Online Course' ? `${joined} (Online)` : joined;
+  }
   if (adm.courseOption === 'Combo') {
     return adm.studyMode === 'Online Course'
       ? 'English ও ICT (Online)'
@@ -499,6 +562,9 @@ export function toPublicSiteData(db: AppDatabase): PublicSiteData {
     watermarkSettings: { ...db.watermarkSettings },
     publicRoster: buildPublicRosterFromDb(db),
     batchCapacity: DEFAULT_BATCH_CAPACITY,
+    boardExams: db.boardExams.map((item) => deepClone(item)),
+    publishedResults: db.publishedResults.map((r) => deepClone(r)),
+    onlineModelTests: db.onlineModelTests.map((t) => deepClone(t)),
   };
 }
 
@@ -523,6 +589,18 @@ export function generateUniqueReferenceId(db: AppDatabase): string {
   return `SECC-${year}-${String(Date.now()).slice(-5)}`;
 }
 
+function deriveCourseOptionFromSubjects(
+  subjects?: string[],
+  fallback: AdmissionSubmission['courseOption'] = 'Combo'
+): AdmissionSubmission['courseOption'] {
+  if (!subjects || subjects.length === 0) return fallback;
+  const hasEnglish = subjects.some((s) => s.toLowerCase().includes('english'));
+  const hasIct = subjects.some((s) => s.toLowerCase().includes('ict'));
+  if (hasEnglish && !hasIct && subjects.length === 1) return 'English';
+  if (hasIct && !hasEnglish && subjects.length === 1) return 'ICT';
+  return 'Combo';
+}
+
 export function submitAdmissionLocally(formData: AdmissionFormInput): {
   ok: true;
   submission: AdmissionSubmission;
@@ -536,8 +614,16 @@ export function submitAdmissionLocally(formData: AdmissionFormInput): {
   const studyMode =
     formData.studyMode === 'Online Course' ? 'Online Course' : 'Offline Campus';
   const mobile = toAsciiDigits(formData.mobile).replace(/\D/g, '');
-  const guardianMobile = toAsciiDigits(formData.guardianMobile).replace(/\D/g, '');
+  const rawGuardian = formData.guardianMobile
+    ? toAsciiDigits(formData.guardianMobile).replace(/\D/g, '')
+    : '';
+  const guardianMobile = rawGuardian || mobile;
   const institution = formData.institution.trim();
+  const address = formData.address?.trim() || undefined;
+  const selectedSubjects =
+    Array.isArray(formData.selectedSubjects) && formData.selectedSubjects.length > 0
+      ? formData.selectedSubjects
+      : undefined;
 
   if (!studentName) {
     return { ok: false, error: 'অনুগ্রহ করে শিক্ষার্থীর পূর্ণ নাম লিখুন।' };
@@ -548,10 +634,10 @@ export function submitAdmissionLocally(formData: AdmissionFormInput): {
   if (!/^01[3-9]\d{8}$/.test(mobile)) {
     return {
       ok: false,
-      error: 'সঠিক ১১ ডিজিটের শিক্ষার্থী মোবাইল নম্বর দিন (যেমন: 015XXXXXXXX)।',
+      error: 'সঠিক ১১ ডিজিটের শিক্ষার্থী / অভিভাবকের মোবাইল নম্বর দিন (যেমন: 01571236697)।',
     };
   }
-  if (!/^01[3-9]\d{8}$/.test(guardianMobile)) {
+  if (rawGuardian && !/^01[3-9]\d{8}$/.test(rawGuardian)) {
     return { ok: false, error: 'সঠিক ১১ ডিজিটের অভিভাবকের মোবাইল নম্বর দিন।' };
   }
   if (!institution) {
@@ -576,11 +662,16 @@ export function submitAdmissionLocally(formData: AdmissionFormInput): {
   const referenceId = generateUniqueReferenceId(currentDb);
   const now = new Date();
   const submittedAt = formatBengaliDate(now);
+  const resolvedCourseOption = deriveCourseOptionFromSubjects(
+    selectedSubjects,
+    formData.courseOption
+  );
 
   const persistedRecord: PersistedAdmission = {
     referenceId,
     studentName,
     batch,
+    selectedSubjects,
     studyMode,
     paymentMethod:
       studyMode === 'Online Course' ? formData.paymentMethod : undefined,
@@ -590,8 +681,9 @@ export function submitAdmissionLocally(formData: AdmissionFormInput): {
         : undefined,
     mobile,
     guardianMobile,
+    address,
     batchTime: formData.batchTime,
-    courseOption: formData.courseOption,
+    courseOption: resolvedCourseOption,
     institution,
     submittedAt,
     createdAtIso: now.toISOString(),
@@ -603,11 +695,13 @@ export function submitAdmissionLocally(formData: AdmissionFormInput): {
   const submission: AdmissionSubmission = {
     studentName: persistedRecord.studentName,
     batch: persistedRecord.batch,
+    selectedSubjects: persistedRecord.selectedSubjects,
     studyMode: persistedRecord.studyMode,
     paymentMethod: persistedRecord.paymentMethod,
     transactionId: persistedRecord.transactionId,
     mobile: persistedRecord.mobile,
     guardianMobile: persistedRecord.guardianMobile,
+    address: persistedRecord.address,
     batchTime: persistedRecord.batchTime,
     courseOption: persistedRecord.courseOption,
     institution: persistedRecord.institution,
@@ -1257,6 +1351,699 @@ export function adminSaveWatermarkSettings(
       opacity: Math.max(0.03, Math.min(0.4, Number(draft.opacity) || 0.11)),
     },
   });
+}
+
+function sanitizeExternalUrl(raw?: string): string | undefined {
+  const trimmed = raw?.trim() || '';
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Reject malformed URLs
+  }
+  return undefined;
+}
+
+export interface UpsertBoardPaperInput {
+  editingId?: string | null;
+  level: ExamLevel;
+  subjectId: string;
+  board: EducationBoard;
+  year: number;
+  subjectCode?: string;
+  marksAndTime?: string;
+  questionPdfDataUrl?: string;
+  questionPdfName?: string;
+  questionText?: string;
+  questionLink?: string;
+  solutionPdfDataUrl?: string;
+  solutionPdfName?: string;
+  solutionText?: string;
+  solutionLink?: string;
+}
+
+export function adminUpsertBoardExamPaper(
+  input: UpsertBoardPaperInput
+): { ok: true; db: AppDatabase; item: BoardExamItem } | { ok: false; error: string } {
+  const subjectMeta = findBoardSubjectById(input.subjectId);
+  if (!subjectMeta) {
+    return {
+      ok: false,
+      error: 'অনুগ্রহ করে সঠিক SSC বা HSC বিষয় নির্বাচন করুন।',
+    };
+  }
+
+  const parsedYear = Number(input.year);
+  if (!Number.isInteger(parsedYear) || parsedYear < 2015 || parsedYear > 2035) {
+    return {
+      ok: false,
+      error: 'অনুগ্রহ করে সঠিক পরীক্ষার বছর (Year) নির্বাচন করুন।',
+    };
+  }
+
+  const rawQLink = input.questionLink?.trim() || '';
+  const safeQLink = sanitizeExternalUrl(rawQLink);
+  if (rawQLink && !safeQLink) {
+    return {
+      ok: false,
+      error: 'Question Link অবশ্যই সঠিক https:// বা http:// লিংক হতে হবে।',
+    };
+  }
+
+  const rawSLink = input.solutionLink?.trim() || '';
+  const safeSLink = sanitizeExternalUrl(rawSLink);
+  if (rawSLink && !safeSLink) {
+    return {
+      ok: false,
+      error: 'Solution Link অবশ্যই সঠিক https:// বা http:// লিংক হতে হবে।',
+    };
+  }
+
+  const qText = input.questionText?.trim() || undefined;
+  const sText = input.solutionText?.trim() || undefined;
+
+  const db = getData();
+  const existingIdx = input.editingId
+    ? db.boardExams.findIndex((entry) => entry.id === input.editingId)
+    : db.boardExams.findIndex(
+        (entry) =>
+          entry.level === input.level &&
+          entry.subjectId === input.subjectId &&
+          entry.board === input.board &&
+          entry.year === parsedYear
+      );
+
+  const existing = existingIdx >= 0 ? db.boardExams[existingIdx] : undefined;
+
+  const hasQuestionPayload = Boolean(
+    input.questionPdfDataUrl ||
+      qText ||
+      safeQLink ||
+      existing?.questionPdfDataUrl ||
+      (existing?.questionSections && existing.questionSections.length > 0)
+  );
+  const hasSolutionPayload = Boolean(
+    input.solutionPdfDataUrl ||
+      sText ||
+      safeSLink ||
+      existing?.solutionPdfDataUrl ||
+      (existing?.solutionSections && existing.solutionSections.length > 0)
+  );
+
+  if (!hasQuestionPayload && !hasSolutionPayload) {
+    return {
+      ok: false,
+      error:
+        'অন্তত Question অথবা Solution-এর জন্য PDF আপলোড করুন বা Text / Link লিখুন।',
+    };
+  }
+
+  const resolvedCode =
+    input.subjectCode?.trim() || existing?.subjectCode || subjectMeta.subjectCode;
+  const nowLabel = formatBengaliDate(new Date());
+
+  const mergedItem: BoardExamItem = {
+    id:
+      existing?.id ||
+      `${input.subjectId}-${input.board.toLowerCase()}-${parsedYear}-${Date.now()}`,
+    level: input.level,
+    subjectId: subjectMeta.id,
+    subjectName: subjectMeta.name,
+    subjectCode: resolvedCode,
+    board: input.board,
+    year: parsedYear,
+    examTitle: `${input.level} Examination ${parsedYear} — ${input.board} Board`,
+    marksAndTime:
+      input.marksAndTime?.trim() ||
+      existing?.marksAndTime ||
+      'Full Marks: 100 · Time: 3 Hours',
+    questionPdfDataUrl:
+      input.questionPdfDataUrl ?? existing?.questionPdfDataUrl,
+    questionPdfName: input.questionPdfName ?? existing?.questionPdfName,
+    questionText:
+      input.questionText !== undefined ? qText : existing?.questionText,
+    questionLink:
+      input.questionLink !== undefined ? safeQLink : existing?.questionLink,
+    solutionPdfDataUrl:
+      input.solutionPdfDataUrl ?? existing?.solutionPdfDataUrl,
+    solutionPdfName: input.solutionPdfName ?? existing?.solutionPdfName,
+    solutionText:
+      input.solutionText !== undefined ? sText : existing?.solutionText,
+    solutionLink:
+      input.solutionLink !== undefined ? safeSLink : existing?.solutionLink,
+    questionSections: existing?.questionSections,
+    solutionSections: existing?.solutionSections,
+    updatedAtLabel: nowLabel,
+  };
+
+  const nextExams =
+    existingIdx >= 0
+      ? db.boardExams.map((entry, idx) =>
+          idx === existingIdx ? mergedItem : entry
+        )
+      : [mergedItem, ...db.boardExams];
+
+  const candidateDb: AppDatabase = {
+    ...db,
+    boardExams: nextExams,
+  };
+
+  const serialized = JSON.stringify(candidateDb);
+  const persisted = writeRawStorage(serialized);
+  if (!persisted && typeof window !== 'undefined') {
+    return {
+      ok: false,
+      error:
+        'PDF ফাইলের আকার ব্রাউজার স্টোরেজ সীমা (localStorage limit) অতিক্রম করেছে। অনুগ্রহ করে ছোট আকারের PDF (১.৫ MB এর নিচে) অথবা টেক্সট/লিংক ব্যবহার করুন।',
+    };
+  }
+
+  inMemoryFallbackDb = deepClone(candidateDb);
+  return {
+    ok: true,
+    db: deepClone(candidateDb),
+    item: mergedItem,
+  };
+}
+
+export interface BulkBoardEntryInput {
+  board: EducationBoard;
+  questionPdfDataUrl?: string;
+  questionPdfName?: string;
+  questionText?: string;
+  questionLink?: string;
+  solutionPdfDataUrl?: string;
+  solutionPdfName?: string;
+  solutionText?: string;
+  solutionLink?: string;
+}
+
+export function adminBulkUpsertBoardExamPapers(input: {
+  level: ExamLevel;
+  subjectId: string;
+  year: number;
+  subjectCode?: string;
+  entries: BulkBoardEntryInput[];
+}): { ok: true; db: AppDatabase; savedCount: number } | { ok: false; error: string } {
+  const subjectMeta = findBoardSubjectById(input.subjectId);
+  if (!subjectMeta) {
+    return {
+      ok: false,
+      error: 'অনুগ্রহ করে সঠিক SSC বা HSC বিষয় নির্বাচন করুন।',
+    };
+  }
+
+  const parsedYear = Number(input.year);
+  if (!Number.isInteger(parsedYear) || parsedYear < 2015 || parsedYear > 2035) {
+    return {
+      ok: false,
+      error: 'অনুগ্রহ করে সঠিক পরীক্ষার বছর (Year) নির্বাচন করুন।',
+    };
+  }
+
+  const validEntries = input.entries.filter((e) => {
+    const hasQ = Boolean(
+      e.questionPdfDataUrl || e.questionText?.trim() || e.questionLink?.trim()
+    );
+    const hasS = Boolean(
+      e.solutionPdfDataUrl || e.solutionText?.trim() || e.solutionLink?.trim()
+    );
+    return hasQ || hasS;
+  });
+
+  if (validEntries.length === 0) {
+    return {
+      ok: false,
+      error:
+        'অন্তত একটি বোর্ডের জন্য Question বা Solution (PDF, Text বা Link) প্রদান করুন।',
+    };
+  }
+
+  // Validate any URLs before saving
+  for (const entry of validEntries) {
+    if (entry.questionLink?.trim() && !sanitizeExternalUrl(entry.questionLink)) {
+      return {
+        ok: false,
+        error: `${entry.board} Board-এর Question Link সঠিক https:// বা http:// লিংক নয়।`,
+      };
+    }
+    if (entry.solutionLink?.trim() && !sanitizeExternalUrl(entry.solutionLink)) {
+      return {
+        ok: false,
+        error: `${entry.board} Board-এর Solution Link সঠিক https:// বা http:// লিংক নয়।`,
+      };
+    }
+  }
+
+  const db = getData();
+  let nextExams = [...db.boardExams];
+  const resolvedCode = input.subjectCode?.trim() || subjectMeta.subjectCode;
+  const nowLabel = formatBengaliDate(new Date());
+
+  for (const entry of validEntries) {
+    const existingIdx = nextExams.findIndex(
+      (item) =>
+        item.level === input.level &&
+        item.subjectId === input.subjectId &&
+        item.board === entry.board &&
+        item.year === parsedYear
+    );
+    const existing = existingIdx >= 0 ? nextExams[existingIdx] : undefined;
+
+    const merged: BoardExamItem = {
+      id:
+        existing?.id ||
+        `${subjectMeta.id}-${entry.board.toLowerCase()}-${parsedYear}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      level: input.level,
+      subjectId: subjectMeta.id,
+      subjectName: subjectMeta.name,
+      subjectCode: resolvedCode,
+      board: entry.board,
+      year: parsedYear,
+      examTitle: `${input.level} Examination ${parsedYear} — ${entry.board} Board`,
+      marksAndTime: existing?.marksAndTime || 'Full Marks: 100 · Time: 3 Hours',
+      questionPdfDataUrl:
+        entry.questionPdfDataUrl ?? existing?.questionPdfDataUrl,
+      questionPdfName: entry.questionPdfName ?? existing?.questionPdfName,
+      questionText: entry.questionText?.trim() || existing?.questionText,
+      questionLink:
+        sanitizeExternalUrl(entry.questionLink) ?? existing?.questionLink,
+      solutionPdfDataUrl:
+        entry.solutionPdfDataUrl ?? existing?.solutionPdfDataUrl,
+      solutionPdfName: entry.solutionPdfName ?? existing?.solutionPdfName,
+      solutionText: entry.solutionText?.trim() || existing?.solutionText,
+      solutionLink:
+        sanitizeExternalUrl(entry.solutionLink) ?? existing?.solutionLink,
+      questionSections: existing?.questionSections,
+      solutionSections: existing?.solutionSections,
+      updatedAtLabel: nowLabel,
+    };
+
+    if (existingIdx >= 0) {
+      nextExams[existingIdx] = merged;
+    } else {
+      nextExams = [merged, ...nextExams];
+    }
+  }
+
+  const candidateDb: AppDatabase = {
+    ...db,
+    boardExams: nextExams,
+  };
+  const serialized = JSON.stringify(candidateDb);
+  const persisted = writeRawStorage(serialized);
+  if (!persisted && typeof window !== 'undefined') {
+    return {
+      ok: false,
+      error:
+        'একসাথে আপলোড করা PDF ফাইলগুলোর আকার ব্রাউজার স্টোরেজ সীমা অতিক্রম করেছে। কিছু ফাইল কমিয়ে বা Text/Link ব্যবহার করে আবার চেষ্টা করুন।',
+    };
+  }
+
+  inMemoryFallbackDb = deepClone(candidateDb);
+  return {
+    ok: true,
+    db: deepClone(candidateDb),
+    savedCount: validEntries.length,
+  };
+}
+
+export function adminDeleteBoardExamPaper(id: string): AppDatabase {
+  return deleteRecord('boardExams', (item) => item.id === id);
+}
+
+// ============================================================================
+// CHECK RESULT SEARCH & ADMIN RESULT ENTRY
+// ============================================================================
+
+function normalizeRollToken(input: string): string {
+  const ascii = toAsciiDigits(input).trim().toUpperCase();
+  const stripped = ascii.replace(/^0+/, '');
+  return stripped || ascii;
+}
+
+export function searchPublishedExamResult(query: {
+  rollOrId: string;
+  studentClass: string;
+  examName: CheckResultExamName;
+}): { ok: true; result: PublishedExamResult } | { ok: false; error: string } {
+  const rawQuery = query.rollOrId.trim();
+  if (!rawQuery) {
+    return {
+      ok: false,
+      error: 'অনুগ্রহ করে শিক্ষার্থীর রোল নম্বর বা স্টুডেন্ট আইডি লিখুন।',
+    };
+  }
+  if (!query.studentClass) {
+    return {
+      ok: false,
+      error: 'অনুগ্রহ করে শ্রেণি (Class) নির্বাচন করুন।',
+    };
+  }
+
+  const db = getData();
+  const normalizedQueryUpper = toAsciiDigits(rawQuery).toUpperCase();
+  const normalizedRoll = normalizeRollToken(rawQuery);
+
+  const matched = db.publishedResults.find((item) => {
+    if (item.studentClass !== query.studentClass) return false;
+    if (item.examName !== query.examName) return false;
+
+    const itemIdUpper = (item.studentId || '').trim().toUpperCase();
+    const itemRollNorm = normalizeRollToken(item.rollNo);
+
+    return (
+      (itemIdUpper && itemIdUpper === normalizedQueryUpper) ||
+      itemRollNorm === normalizedRoll ||
+      (itemIdUpper && itemIdUpper.endsWith(`-${normalizedRoll}`))
+    );
+  });
+
+  if (!matched) {
+    return {
+      ok: false,
+      error: `${query.studentClass} শ্রেণির "${query.examName}" পরীক্ষায় রোল / আইডি "${rawQuery}"-এর কোনো ফলাফল পাওয়া যায়নি।`,
+    };
+  }
+
+  return { ok: true, result: deepClone(matched) };
+}
+
+export function adminUpsertPublishedResult(input: {
+  studentClass: string;
+  examName: CheckResultExamName;
+  rollNo: string;
+  studentName?: string;
+  examDate?: string;
+  subjects: SubjectMarkEntry[];
+  teacherRemarks?: string;
+}): { ok: true; db: AppDatabase; result: PublishedExamResult } | { ok: false; error: string } {
+  const cleanRoll = toAsciiDigits(input.rollNo).trim();
+  if (!cleanRoll) {
+    return { ok: false, error: 'অনুগ্রহ করে শিক্ষার্থীর Roll নম্বর দিন।' };
+  }
+  if (!input.studentClass) {
+    return { ok: false, error: 'অনুগ্রহ করে Class নির্বাচন করুন।' };
+  }
+
+  const validSubjects = input.subjects.filter(
+    (s) => s.subject.trim().length > 0 && Number(s.totalMarks) > 0
+  );
+  if (validSubjects.length === 0) {
+    return {
+      ok: false,
+      error: 'অন্তত একটি বিষয়ের নাম ও প্রাপ্ত নম্বর সঠিকভাবে লিখুন।',
+    };
+  }
+
+  const db = getData();
+  const normRoll = normalizeRollToken(cleanRoll);
+
+  // Match student profile if registered in db.students
+  const matchedStudent = db.students.find((s) => {
+    const sRollNorm = normalizeRollToken(s.rollNo);
+    const sIdUpper = s.id.trim().toUpperCase();
+    return (
+      (sRollNorm === normRoll ||
+        sIdUpper === cleanRoll.toUpperCase() ||
+        sIdUpper.endsWith(`-${normRoll}`)) &&
+      s.batch === input.studentClass
+    );
+  });
+
+  const resolvedName =
+    input.studentName?.trim() ||
+    matchedStudent?.name ||
+    `শিক্ষার্থী (রোল: ${cleanRoll})`;
+  const resolvedRoll = matchedStudent
+    ? toAsciiDigits(matchedStudent.rollNo)
+    : cleanRoll;
+  const nowLabel = formatBengaliDate(new Date());
+
+  const existingIdx = db.publishedResults.findIndex(
+    (item) =>
+      item.studentClass === input.studentClass &&
+      item.examName === input.examName &&
+      normalizeRollToken(item.rollNo) === normalizeRollToken(resolvedRoll)
+  );
+
+  const computed = buildComputedResult({
+    id:
+      existingIdx >= 0
+        ? db.publishedResults[existingIdx].id
+        : `res-${Date.now()}-${normRoll}`,
+    studentId: matchedStudent?.id,
+    rollNo: resolvedRoll,
+    studentName: resolvedName,
+    studentClass: input.studentClass,
+    examName: input.examName,
+    examDate: input.examDate?.trim() || nowLabel,
+    subjects: validSubjects,
+    teacherRemarks:
+      input.teacherRemarks?.trim() ||
+      'সন্তোষজনক ফলাফল। নিয়মিত অনুশীলন চালিয়ে যাওয়ার পরামর্শ রইলো।',
+    updatedAtLabel: nowLabel,
+  });
+
+  const nextResults =
+    existingIdx >= 0
+      ? db.publishedResults.map((r, i) => (i === existingIdx ? computed : r))
+      : [computed, ...db.publishedResults];
+
+  // Also sync summary exam progress to Student Profile if matched
+  const nextStudents = matchedStudent
+    ? db.students.map((s) => {
+        if (s.id !== matchedStudent.id) return s;
+        const summaryExamId = `pub-${computed.id}`;
+        const summaryExam: ExamProgressRecord = {
+          id: summaryExamId,
+          examName: computed.examName,
+          date: computed.examDate,
+          subject: computed.subjects.map((sub) => sub.subject).join(', '),
+          obtained: computed.totalObtained,
+          total: computed.totalMaxMarks,
+          highest: Math.max(computed.totalObtained, computed.totalMaxMarks),
+          grade: computed.grade,
+        };
+        const restExams = s.exams.filter((ex) => ex.id !== summaryExamId);
+        const updatedExams = [summaryExam, ...restExams];
+        const avgPct =
+          updatedExams.length > 0
+            ? Math.round(
+                updatedExams.reduce(
+                  (acc, ex) =>
+                    acc + (ex.total > 0 ? (ex.obtained / ex.total) * 100 : 0),
+                  0
+                ) / updatedExams.length
+              )
+            : s.examAvgScore;
+        return {
+          ...s,
+          exams: updatedExams,
+          examAvgScore: avgPct,
+        };
+      })
+    : db.students;
+
+  const saved = saveData({
+    ...db,
+    publishedResults: nextResults,
+    students: nextStudents,
+  });
+
+  return { ok: true, db: saved, result: computed };
+}
+
+export function adminImportResultsCsv(input: {
+  csvText: string;
+  studentClass: string;
+  examName: CheckResultExamName;
+}): { ok: true; db: AppDatabase; importedCount: number } | { ok: false; error: string } {
+  const lines = input.csvText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return { ok: false, error: 'CSV ফাইলটি খালি।' };
+  }
+
+  // Group rows by Roll so multiple subjects for one student merge into one Mark Sheet
+  const grouped = new Map<
+    string,
+    {
+      rollNo: string;
+      studentName: string;
+      subjects: SubjectMarkEntry[];
+      remarks: string;
+    }
+  >();
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const cols = lines[i]
+      .split(',')
+      .map((cell) => cell.replace(/^"|"$/g, '').trim());
+    if (cols.length < 4) continue;
+
+    const firstCellLower = cols[0].toLowerCase();
+    if (
+      i === 0 &&
+      (firstCellLower.includes('roll') || firstCellLower.includes('রোল'))
+    ) {
+      continue; // Skip header row
+    }
+
+    const [rollRaw, nameRaw, subjectRaw, obtainedRaw, totalRaw, remarksRaw] =
+      cols;
+    const rollNo = toAsciiDigits(rollRaw).trim();
+    const obtained = Number(toAsciiDigits(obtainedRaw));
+    const total = Number(toAsciiDigits(totalRaw || '100')) || 100;
+
+    if (!rollNo || !subjectRaw || !Number.isFinite(obtained)) continue;
+
+    const key = normalizeRollToken(rollNo);
+    const existing = grouped.get(key) ?? {
+      rollNo,
+      studentName: nameRaw || '',
+      subjects: [],
+      remarks: remarksRaw || '',
+    };
+    if (!existing.studentName && nameRaw) existing.studentName = nameRaw;
+    if (!existing.remarks && remarksRaw) existing.remarks = remarksRaw;
+    existing.subjects.push({
+      subject: subjectRaw,
+      obtainedMarks: obtained,
+      totalMarks: total,
+    });
+    grouped.set(key, existing);
+  }
+
+  if (grouped.size === 0) {
+    return {
+      ok: false,
+      error:
+        'সঠিক ফরম্যাটের কোনো ফলাফল পাওয়া যায়নি। কলাম: Roll, StudentName, Subject, Obtained, Total, Remarks',
+    };
+  }
+
+  let latestDb = getData();
+  let importedCount = 0;
+  for (const entry of grouped.values()) {
+    const res = adminUpsertPublishedResult({
+      studentClass: input.studentClass,
+      examName: input.examName,
+      rollNo: entry.rollNo,
+      studentName: entry.studentName,
+      subjects: entry.subjects,
+      teacherRemarks: entry.remarks,
+    });
+    if (res.ok) {
+      latestDb = res.db;
+      importedCount += 1;
+    }
+  }
+
+  return { ok: true, db: latestDb, importedCount };
+}
+
+export function adminDeletePublishedResult(id: string): AppDatabase {
+  return deleteRecord('publishedResults', (item) => item.id === id);
+}
+
+// ============================================================================
+// ONLINE MODEL TEST (SSC / HSC MCQ TESTS & ADMIN QUESTION BUILDER)
+// ============================================================================
+
+export function adminSaveOnlineModelTest(
+  input: {
+    title: string;
+    level: ModelTestLevel;
+    subject: ModelTestSubject;
+    durationMinutes: number;
+    questions: Array<{
+      id?: string;
+      question: string;
+      options: [string, string, string, string];
+      correctIndex: 0 | 1 | 2 | 3;
+      explanation: string;
+    }>;
+  },
+  editingId?: string | null
+): { ok: true; db: AppDatabase; test: OnlineModelTestExam } | { ok: false; error: string } {
+  const cleanTitle = input.title.trim();
+  if (!cleanTitle) {
+    return { ok: false, error: 'অনুগ্রহ করে মডেল টেস্টের শিরোনাম (Title) লিখুন।' };
+  }
+
+  const sanitizedQuestions: OnlineModelTestQuestion[] = [];
+  for (let i = 0; i < input.questions.length; i += 1) {
+    const q = input.questions[i];
+    const stem = q.question.trim();
+    const opts = q.options.map((opt) => opt.trim()) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    if (!stem) {
+      return {
+        ok: false,
+        error: `প্রশ্ন #${i + 1}-এর প্রশ্নটি খালি রয়েছে।`,
+      };
+    }
+    if (opts.some((opt) => !opt)) {
+      return {
+        ok: false,
+        error: `প্রশ্ন #${i + 1}-এর ৪টি অপশন (A, B, C, D) সম্পূর্ণ পূরণ করুন।`,
+      };
+    }
+    const correctIdx = ([0, 1, 2, 3].includes(q.correctIndex)
+      ? q.correctIndex
+      : 0) as 0 | 1 | 2 | 3;
+
+    sanitizedQuestions.push({
+      id: q.id?.trim() || `mcq-${Date.now()}-${i + 1}`,
+      question: stem,
+      options: opts,
+      correctIndex: correctIdx,
+      explanation:
+        q.explanation.trim() ||
+        `সঠিক উত্তর হলো অপশন ${['A', 'B', 'C', 'D'][correctIdx]} (${opts[correctIdx]})।`,
+    });
+  }
+
+  if (sanitizedQuestions.length === 0) {
+    return {
+      ok: false,
+      error: 'অন্তত ১টি সম্পূর্ণ MCQ প্রশ্ন যোগ করুন।',
+    };
+  }
+
+  const duration = Math.max(1, Math.min(180, Math.round(Number(input.durationMinutes) || 5)));
+  const test: OnlineModelTestExam = {
+    id: editingId?.trim() || `omt-${Date.now()}`,
+    title: cleanTitle,
+    level: input.level,
+    subject: input.subject,
+    durationMinutes: duration,
+    questions: sanitizedQuestions,
+    createdAtLabel: formatBengaliDate(new Date()),
+  };
+
+  if (editingId) {
+    const nextDb = updateRecord('onlineModelTests', (item) => item.id === editingId, test);
+    return { ok: true, db: nextDb, test };
+  }
+
+  const nextDb = addRecord('onlineModelTests', test, 'start');
+  return { ok: true, db: nextDb, test };
+}
+
+export function adminDeleteOnlineModelTest(id: string): AppDatabase {
+  return deleteRecord('onlineModelTests', (item) => item.id === id);
 }
 
 // ============================================================================

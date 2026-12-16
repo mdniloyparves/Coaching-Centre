@@ -45,6 +45,16 @@ export const BATCH_TIME_OPTIONS = [
 
 export type BatchTimeOption = (typeof BATCH_TIME_OPTIONS)[number];
 
+export const SUBJECT_BATCH_OPTIONS = [
+  'All Subjects [Class 6-10]',
+  'English Special',
+  'Math Special',
+  'HSC English',
+  'HSC ICT',
+] as const;
+
+export type SubjectBatchOption = (typeof SUBJECT_BATCH_OPTIONS)[number];
+
 export const COURSE_OPTIONS = ['English', 'ICT', 'Combo'] as const;
 
 export type CourseOption = (typeof COURSE_OPTIONS)[number];
@@ -53,11 +63,13 @@ export interface AdmissionSubmission {
   referenceId: string;
   studentName: string;
   batch: BatchOption;
+  selectedSubjects?: SubjectBatchOption[];
   studyMode?: StudyModeOption;
   paymentMethod?: OnlinePaymentMethod;
   transactionId?: string;
   mobile: string;
   guardianMobile: string;
+  address?: string;
   batchTime: BatchTimeOption;
   courseOption: CourseOption;
   institution: string;

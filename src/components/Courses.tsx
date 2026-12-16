@@ -1,5 +1,7 @@
 import {
   AlertCircle,
+  ArrowRight,
+  BookOpen,
   CalendarClock,
   ClipboardCheck,
   FileText,
@@ -8,19 +10,37 @@ import {
   Video,
 } from 'lucide-react';
 import {
+  BOARD_SUBJECTS,
+  getSubjectsByLevel,
+} from '../constants/boardQuestionsData';
+import {
   ONLINE_PAYMENT_NUMBER,
   type BatchOption,
   type StudyModeOption,
 } from '../types/admission';
+import type { BoardExamItem, BoardPaperSubject } from '../types/coaching';
 import GlowCard from './GlowCard';
 import type { ScheduleTab } from './ScheduleModal';
 
 interface CoursesProps {
   onSelectCourse: (batch: BatchOption, studyMode?: StudyModeOption) => void;
   onOpenSchedule: (tab: ScheduleTab) => void;
+  onOpenBoardSubject: (subject: BoardPaperSubject) => void;
+  boardExams?: BoardExamItem[];
 }
 
-export default function Courses({ onSelectCourse, onOpenSchedule }: CoursesProps) {
+export default function Courses({
+  onSelectCourse,
+  onOpenSchedule,
+  onOpenBoardSubject,
+  boardExams = [],
+}: CoursesProps) {
+  const sscSubjects = getSubjectsByLevel('SSC');
+  const hscSubjects = getSubjectsByLevel('HSC');
+
+  const countForSubject = (subjectId: string) =>
+    boardExams.filter((item) => item.subjectId === subjectId).length;
+
   return (
     <section id="courses">
       <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-12 sm:flex-row sm:items-end">
@@ -303,6 +323,120 @@ export default function Courses({ onSelectCourse, onOpenSchedule }: CoursesProps
               >
                 Online Course-এ আবেদন করুন
               </button>
+            </div>
+          </div>
+        </GlowCard>
+
+        {/* Card 4: SSC & HSC Board Question & Solution Bank */}
+        <GlowCard
+          wrapperClassName="lg:col-span-12"
+          cardClassName="bg-[#18181B] p-6 sm:p-10"
+          floatDelayMs={-600}
+          accentTone="amber"
+        >
+          <div id="board-question-bank" className="scroll-mt-24">
+            <div className="flex flex-col justify-between gap-4 border-b border-[#F4F4F5]/12 pb-6 md:flex-row md:items-end">
+              <div>
+                <div className="flex items-center gap-2 font-mono text-[0.65rem] font-bold uppercase tracking-[0.15em] text-[#F59E0B]">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>SSC &amp; HSC Board Question Bank</span>
+                </div>
+                <h3 className="mt-2 text-2xl font-bold text-[#F4F4F5] sm:text-[1.75rem]">
+                  SSC ও HSC বোর্ড প্রশ্ন ও সমাধান ব্যাংক
+                </h3>
+                <p className="mt-1.5 text-sm text-[#F4F4F5]/75">
+                  যেকোনো বিষয়ের উপর ক্লিক করে সকল শিক্ষা বোর্ড (Dhaka, Jashore, Rajshahi, Cumilla...) এবং সালভিত্তিক প্রশ্ন ও সমাধান PDF দেখুন ও ডাউনলোড করুন।
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenBoardSubject(BOARD_SUBJECTS[0])}
+                className="inline-flex min-h-[40px] items-center gap-2 self-start rounded-[2px] border border-[#F59E0B]/45 bg-[#111113] px-4 py-2 font-mono text-xs font-bold text-[#F59E0B] transition-colors hover:bg-[#F59E0B] hover:text-[#111113] md:self-auto whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>সকল বোর্ড প্রশ্ন দেখুন</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {/* SSC Subjects */}
+              <div className="rounded-[6px] border border-[#F4F4F5]/12 bg-[#111113]/85 p-5">
+                <div className="mb-4 flex items-center justify-between border-b border-[#F4F4F5]/10 pb-2.5">
+                  <span className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-[#F59E0B]">
+                    SSC Board Questions &amp; Solutions
+                  </span>
+                  <span className="font-mono text-[11px] text-[#F4F4F5]/60">
+                    {sscSubjects.length} Subjects
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {sscSubjects.map((subject) => {
+                    const count = countForSubject(subject.id);
+                    return (
+                      <button
+                        key={subject.id}
+                        type="button"
+                        onClick={() => onOpenBoardSubject(subject)}
+                        className="group/sub flex items-center justify-between gap-2 rounded-[4px] border border-[#F4F4F5]/12 bg-[#18181B] px-4 py-3 text-left transition-all duration-150 hover:border-[#F59E0B] hover:bg-[#18181B]/90 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-[#F4F4F5] transition-colors group-hover/sub:text-[#F59E0B]">
+                            SSC {subject.name}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-[#F4F4F5]/60">
+                            Code {subject.subjectCode} · {count} Papers
+                          </div>
+                        </div>
+                        <ArrowRight
+                          className="h-4 w-4 shrink-0 text-[#F59E0B] transition-transform group-hover/sub:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* HSC Subjects */}
+              <div className="rounded-[6px] border border-[#F4F4F5]/12 bg-[#111113]/85 p-5">
+                <div className="mb-4 flex items-center justify-between border-b border-[#F4F4F5]/10 pb-2.5">
+                  <span className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-emerald-400">
+                    HSC Board Questions &amp; Solutions
+                  </span>
+                  <span className="font-mono text-[11px] text-[#F4F4F5]/60">
+                    {hscSubjects.length} Subjects
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {hscSubjects.map((subject) => {
+                    const count = countForSubject(subject.id);
+                    return (
+                      <button
+                        key={subject.id}
+                        type="button"
+                        onClick={() => onOpenBoardSubject(subject)}
+                        className="group/sub flex items-center justify-between gap-2 rounded-[4px] border border-[#F4F4F5]/12 bg-[#18181B] px-4 py-3 text-left transition-all duration-150 hover:border-emerald-400 hover:bg-[#18181B]/90 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-[#F4F4F5] transition-colors group-hover/sub:text-emerald-300">
+                            HSC {subject.name}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-[#F4F4F5]/60">
+                            Code {subject.subjectCode} · {count} Papers
+                          </div>
+                        </div>
+                        <ArrowRight
+                          className="h-4 w-4 shrink-0 text-emerald-400 transition-transform group-hover/sub:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
         </GlowCard>

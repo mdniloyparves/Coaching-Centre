@@ -3,15 +3,22 @@ import { Lock } from 'lucide-react';
 const QUICK_LINKS = [
   { label: 'Home', href: '#home' },
   { label: 'Courses', href: '#courses' },
+  { label: 'Student', href: '#student' },
+  { label: 'Notice Board', href: '#notice-board' },
+  { label: 'Notes & Lecture Sheet', href: '#notes-lecture-sheet' },
+  { label: 'Model Test', href: '#model-test' },
+  { label: 'Guardians Review', href: '#guardians-review' },
+  { label: 'FAQ', href: '#faq' },
   { label: 'Features', href: '#features' },
   { label: 'Admission', href: '#admission' },
 ];
 
 interface FooterProps {
   onAdminClick?: () => void;
+  onNavigateSection?: (href: string) => void;
 }
 
-export default function Footer({ onAdminClick }: FooterProps) {
+export default function Footer({ onAdminClick, onNavigateSection }: FooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -47,6 +54,12 @@ export default function Footer({ onAdminClick }: FooterProps) {
               <li key={link.href}>
                 <a
                   href={link.href}
+                  onClick={(e) => {
+                    if (onNavigateSection) {
+                      e.preventDefault();
+                      onNavigateSection(link.href);
+                    }
+                  }}
                   className="text-sm text-[#F4F4F5]/70 transition-colors hover:text-[#F59E0B]"
                 >
                   {link.label}
